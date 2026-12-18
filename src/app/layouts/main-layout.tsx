@@ -89,7 +89,7 @@ const navigationGroups: NavigationGroup[] = [
         to: "/extensions",
         label: "Muddat so'rovlari",
         icon: CalendarClock,
-        roles: ["FINAL_SIGNER", "DEPUTY", "EXECUTOR"],
+        roles: ["MAYOR", "FINAL_SIGNER", "DEPUTY", "EXECUTOR"],
       },
       {
         to: "/unclassified",
@@ -557,13 +557,14 @@ export function MainLayout() {
           </div>
         </header>
 
-        <main key={location.pathname} className="office-main">
+        <main key={`${user.id}-${location.pathname}`} className="office-main">
           <Outlet />
         </main>
       </div>
     </div>
   );
 }
+
 
 
 
