@@ -1,0 +1,408 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: Inter, "Segoe UI", Arial, sans-serif;
+
+  --color-white: #fcfbf7;
+
+  --color-background: #f2f4ef;
+  --color-foreground: #263833;
+
+  --color-card: #fcfbf7;
+  --color-card-foreground: #263833;
+
+  --color-primary: #176b5f;
+  --color-primary-foreground: #fcfbf7;
+
+  --color-secondary: #e8ede7;
+  --color-secondary-foreground: #43574e;
+
+  --color-muted: #edf0eb;
+  --color-muted-foreground: #68776f;
+
+  --color-accent: #e3eee8;
+  --color-accent-foreground: #176b5f;
+
+  --color-border: #dce3dc;
+  --color-input: #cbd5ce;
+  --color-ring: #438c80;
+
+  --color-success: #348265;
+  --color-warning: #a77b35;
+  --color-destructive: #b44e54;
+
+  --color-gold: #b58b45;
+  --color-gold-soft: #f1e7d5;
+  --color-gold-foreground: #785823;
+
+  --color-sidebar: #173e3b;
+  --color-sidebar-foreground: #fcfbf7;
+  --color-sidebar-muted: #b2c5bf;
+
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+
+  html {
+    text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-width: 360px;
+    min-height: 100vh;
+    background: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 3px;
+  }
+
+  ::selection {
+    color: #173e3b;
+    background: #d6e8dd;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      scroll-behavior: auto !important;
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+#root {
+  min-height: 100vh;
+}
+
+.task-dialog {
+  width: min(960px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #dce3dc;
+  border-radius: 20px;
+  background: var(--color-card);
+  color: var(--color-foreground);
+  box-shadow: 0 24px 90px rgba(23, 62, 59, 0.18);
+}
+
+.task-dialog::backdrop {
+  background: rgba(20, 40, 37, 0.48);
+  backdrop-filter: blur(4px);
+}
+
+.task-dialog[open] {
+  animation: dialog-enter 180ms ease-out;
+}
+
+@keyframes dialog-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 640px) {
+  .task-dialog {
+    width: 100%;
+    max-height: 94dvh;
+    margin: auto 0 0;
+    border-radius: 20px 20px 0 0;
+  }
+}
+
+.workflow-connector {
+  display: none;
+}
+
+@media (min-width: 640px) {
+  .workflow-connector {
+    display: block;
+    position: absolute;
+    left: calc(50% + 25px);
+    top: 23px;
+    width: calc(100% - 50px);
+    height: 2px;
+    border-radius: 999px;
+  }
+}
+
+.office-tooltip {
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+
+  max-width: min(300px, calc(100vw - 24px));
+  padding: 9px 14px;
+
+  background: #173e3b;
+  color: #fcfbf7;
+
+  border: 1px solid rgba(208, 178, 115, 0.22);
+  border-radius: 12px;
+
+  box-shadow: 0 8px 30px rgba(23, 62, 59, 0.22);
+
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+
+  overflow-wrap: anywhere;
+  user-select: none;
+
+  transform-origin: var(--radix-tooltip-content-transform-origin);
+  will-change: transform, opacity;
+}
+
+.office-tooltip[data-state="delayed-open"],
+.office-tooltip[data-state="instant-open"] {
+  animation: tooltip-enter 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.office-tooltip[data-state="closed"] {
+  animation: tooltip-exit 100ms ease-in;
+}
+
+@keyframes tooltip-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.94) translateY(3px);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes tooltip-exit {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+
+/* Adaptive sidebar */
+.sidebar-brand {
+  min-height: 76px;
+}
+
+.sidebar-nav-group {
+  margin-bottom: 18px;
+}
+
+.sidebar-nav-group:last-child {
+  margin-bottom: 0;
+}
+
+.sidebar-nav-label {
+  margin-bottom: 7px;
+}
+
+.sidebar-nav-items {
+  gap: 3px;
+}
+
+.sidebar-link {
+  min-height: 44px;
+  padding: 9px 12px;
+}
+
+/* Scroll remains functional without the native white scrollbar */
+.sidebar-scroll {
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.sidebar-scroll:hover {
+  scrollbar-color: rgba(208, 178, 115, 0.45) transparent;
+}
+
+.sidebar-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+
+.sidebar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+}
+
+.sidebar-scroll:hover::-webkit-scrollbar-thumb {
+  background: rgba(208, 178, 115, 0.45);
+}
+
+/* Compact desktop navigation */
+@media (max-height: 850px) and (pointer: fine) {
+  .sidebar-brand {
+    min-height: 70px;
+  }
+
+  .sidebar-nav-group {
+    margin-bottom: 13px;
+  }
+
+  .sidebar-nav-label {
+    margin-bottom: 5px;
+  }
+
+  .sidebar-nav-items {
+    gap: 2px;
+  }
+
+  .sidebar-link {
+    min-height: 40px;
+    padding: 7px 12px;
+  }
+}
+
+@media (max-height: 740px) and (pointer: fine) {
+  .sidebar-brand {
+    min-height: 64px;
+  }
+
+  .sidebar-nav-group {
+    margin-bottom: 10px;
+  }
+
+  .sidebar-link {
+    min-height: 36px;
+    padding: 6px 12px;
+  }
+}
+
+/* Tablet and touch interfaces */
+@media (pointer: coarse) {
+  .sidebar-link {
+    min-height: 44px;
+  }
+
+  .sidebar-scroll {
+    scrollbar-color: rgba(208, 178, 115, 0.35) transparent;
+  }
+}
+
+
+
+
+
+
+/* Sidebar navigation */
+
+.sidebar-scroll a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  border-radius: 15px;
+  color: #c7ded8;
+  text-decoration: none;
+  transition:
+    background-color 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.sidebar-scroll a svg {
+  display: block;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  color: inherit;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  opacity: 1;
+  visibility: visible;
+  transition: transform 180ms ease;
+}
+
+.sidebar-scroll a:hover {
+  background-color: #28514c;
+  color: #fcfbf7;
+}
+
+.sidebar-scroll a:hover svg {
+  transform: scale(1.06);
+}
+
+.sidebar-scroll a[aria-current="page"] {
+  background: #d0b273;
+  color: #173e3b;
+  box-shadow: 0 3px 10px rgba(12, 36, 34, 0.12);
+}
+
+.sidebar-scroll a:focus-visible {
+  outline: 2px solid #d0b273;
+  outline-offset: 2px;
+}
+
+.sidebar-scroll {
+  container-type: inline-size;
+}
+
+@container (max-width: 110px) {
+  .sidebar-scroll a {
+    justify-content: center;
+    padding-inline: 0;
+    min-height: 44px;
+    width: 100%;
+  }
+
+  .sidebar-scroll a svg {
+    width: 21px;
+    height: 21px;
+  }
+}
+

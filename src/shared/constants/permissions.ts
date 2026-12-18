@@ -1,0 +1,100 @@
+export const ROLES = {
+  MAYOR: "MAYOR",
+  FINAL_SIGNER: "FINAL_SIGNER",
+  DEPUTY: "DEPUTY",
+  EXECUTOR: "EXECUTOR",
+  ADMIN: "ADMIN",
+} as const;
+
+export type Role = (typeof ROLES)[keyof typeof ROLES];
+
+export const ROLE_LABELS: Record<Role, string> = {
+  MAYOR: "Hokim",
+  FINAL_SIGNER: "Yakuniy imzochi",
+  DEPUTY: "Hokim o'rinbosari",
+  EXECUTOR: "Ijrochi",
+  ADMIN: "Administrator",
+};
+
+export const PERMISSIONS = {
+  CREATE_TASK: "CREATE_TASK",
+  ACCEPT_TASK: "ACCEPT_TASK",
+  SUBMIT_REPORT: "SUBMIT_REPORT",
+  FIRST_SIGN: "FIRST_SIGN",
+  FINAL_SIGN: "FINAL_SIGN",
+  RETURN_TASK: "RETURN_TASK",
+  CANCEL_TASK: "CANCEL_TASK",
+  CHANGE_DEADLINE: "CHANGE_DEADLINE",
+  REQUEST_EXTENSION: "REQUEST_EXTENSION",
+  APPROVE_EXTENSION: "APPROVE_EXTENSION",
+  COMMENT: "COMMENT",
+  VIEW_AUDIT: "VIEW_AUDIT",
+  VIEW_USERS: "VIEW_USERS",
+  MANAGE_USERS: "MANAGE_USERS",
+  MANAGE_GROUPS: "MANAGE_GROUPS",
+  MANAGE_SETTINGS: "MANAGE_SETTINGS",
+  CLASSIFY_DOCUMENTS: "CLASSIFY_DOCUMENTS",
+  EXPORT_DATA: "EXPORT_DATA",
+} as const;
+
+export type Permission =
+  (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
+
+const P = PERMISSIONS;
+
+export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
+  MAYOR: [
+    P.CREATE_TASK,
+    P.CANCEL_TASK,
+    P.CHANGE_DEADLINE,
+    P.COMMENT,
+    P.VIEW_AUDIT,
+    P.EXPORT_DATA,
+  ],
+  FINAL_SIGNER: [
+    P.CREATE_TASK,
+    P.SUBMIT_REPORT,
+    P.FINAL_SIGN,
+    P.RETURN_TASK,
+    P.CANCEL_TASK,
+    P.CHANGE_DEADLINE,
+    P.APPROVE_EXTENSION,
+    P.COMMENT,
+    P.VIEW_USERS,
+    P.VIEW_AUDIT,
+    P.CLASSIFY_DOCUMENTS,
+    P.EXPORT_DATA,
+  ],
+  DEPUTY: [
+    P.CREATE_TASK,
+    P.SUBMIT_REPORT,
+    P.FIRST_SIGN,
+    P.RETURN_TASK,
+    P.REQUEST_EXTENSION,
+    P.COMMENT,
+    P.VIEW_AUDIT,
+    P.CLASSIFY_DOCUMENTS,
+    P.EXPORT_DATA,
+  ],
+  EXECUTOR: [
+    P.ACCEPT_TASK,
+    P.SUBMIT_REPORT,
+    P.REQUEST_EXTENSION,
+    P.COMMENT,
+    P.EXPORT_DATA,
+  ],
+  ADMIN: [
+    P.VIEW_USERS,
+    P.MANAGE_USERS,
+    P.MANAGE_GROUPS,
+    P.MANAGE_SETTINGS,
+    P.VIEW_AUDIT,
+  ],
+};
+
+export function hasPermission(
+  role: Role,
+  permission: Permission,
+): boolean {
+  return ROLE_PERMISSIONS[role].includes(permission);
+}

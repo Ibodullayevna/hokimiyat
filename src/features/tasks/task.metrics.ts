@@ -1,0 +1,48 @@
+import type { Task, TaskDelay } from "../../shared/types/domain";
+import { directions } from "../../mocks/data";
+import { executors } from "./task.constants";
+
+export function getCurrentDelay(task: Task): TaskDelay | null {
+  if (["COMPLETED", "CANCELLED"].includes(task.status)) {
+    return null;
+  }
+
+  const lateMinutes = Math.floor(
+    (Date.now() - Date.parse(task.stageDueAt)) / 60000,
+  );
+
+  if (lateMinutes <= 0) return null;
+
+  const direction = directions.find(
+    (item) => item.id === task.directionId,
+  );
+
+  const executor = executors.find(
+    (item) => item.id === task.executorId,
+  );
+
+  if (task.status === "DEPUTY_REVIEW") {
+    return {
+      stage: "DEPUTY",
+      responsibleId: direction?.deputyId ?? "",
+      responsibleName: `${direction?.name ?? "Yo'nalish"} rahbari`,
+      minutes: lateMinutes,
+    };
+  }
+
+  if (task.status === "FINAL_REVIEW") {
+    return {
+      stage: "FINAL",
+      responsibleId: "final-1",
+      responsibleName: "Yakuniy imzochi",
+      minutes: lateMinutes,
+    };
+  }
+
+  return {
+    stage: task.status === "NEW" ? "ACCEPTANCE" : "EXECUTION",
+    responsibleId: task.executorId,
+    responsibleName: executor?.name ?? "Ijrochi",
+    minutes: lateMinutes,
+  };
+}

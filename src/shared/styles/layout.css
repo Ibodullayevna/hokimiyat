@@ -1,0 +1,317 @@
+/* ==========================================
+   HOKIMLIK — APPLICATION LAYOUT
+   ========================================== */
+
+.office-shell {
+  --shell-space: 12px;
+  --sidebar-width: 264px;
+  --header-height: 68px;
+  --section-gap: 16px;
+  --content-padding: 20px;
+
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  min-width: 0;
+  overflow: hidden;
+  background: #eef1ed;
+  isolation: isolate;
+}
+
+/* SIDEBAR */
+
+.office-sidebar {
+  position: fixed;
+  top: var(--shell-space);
+  bottom: var(--shell-space);
+  left: var(--shell-space);
+
+  width: var(--sidebar-width);
+  min-height: 0;
+
+  background: #153d39;
+  border-radius: 24px;
+
+  box-shadow:
+    0 8px 24px rgba(23, 62, 59, 0.08),
+    0 2px 6px rgba(23, 62, 59, 0.04);
+
+  transition:
+    width 240ms cubic-bezier(.2,.75,.25,1),
+    transform 240ms cubic-bezier(.2,.75,.25,1);
+}
+
+.office-sidebar .sidebar-brand {
+  min-height: var(--header-height);
+}
+
+.office-sidebar footer {
+  flex-shrink: 0;
+}
+
+.office-sidebar .sidebar-scroll {
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.office-sidebar .sidebar-nav-group {
+  margin-bottom: 20px;
+}
+
+.office-sidebar .sidebar-nav-group:last-child {
+  margin-bottom: 0;
+}
+
+.office-sidebar .sidebar-nav-label {
+  margin-bottom: 8px;
+}
+
+.office-sidebar .sidebar-nav-items {
+  gap: 4px;
+}
+
+.office-sidebar .sidebar-nav-items a {
+  min-height: 44px;
+  border-radius: 14px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.office-sidebar .sidebar-nav-items a[aria-current="page"] {
+  background: #d4b574;
+  color: #173e3b;
+}
+
+/* WORKSPACE */
+
+.office-workspace {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--shell-space);
+
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+
+  padding: var(--shell-space);
+  overflow: hidden;
+
+  transition:
+    padding-left 240ms cubic-bezier(.2,.75,.25,1);
+}
+
+/* HEADER */
+
+.office-header {
+  position: relative;
+  flex-shrink: 0;
+
+  width: 100%;
+  min-width: 0;
+  min-height: var(--header-height);
+
+  padding: 8px var(--content-padding);
+
+  border: 1px solid #dfe5df;
+  border-radius: 20px;
+  background: #fcfbf8;
+
+  box-shadow:
+    0 3px 12px rgba(23, 62, 59, 0.035);
+}
+
+/* SCROLLABLE CONTENT */
+
+.office-main {
+  position: relative;
+  flex: 1 1 0%;
+
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+
+  overflow-x: hidden;
+  overflow-y: auto;
+
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+
+  border-radius: 20px;
+
+  scrollbar-width: thin;
+  scrollbar-color: #bdcec4 transparent;
+}
+
+.office-main::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.office-main::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.office-main::-webkit-scrollbar-thumb {
+  background: #bdcec4;
+  border-radius: 100px;
+}
+
+.office-main::-webkit-scrollbar-thumb:hover {
+  background: #849f91;
+}
+
+/* PAGE SPACING */
+
+.office-main > :first-child {
+  min-width: 0;
+}
+
+.office-main > .space-y-6 > :not(:last-child),
+.office-main > .space-y-5 > :not(:last-child) {
+  margin-block-end: var(--section-gap);
+}
+
+.office-main > .space-y-6,
+.office-main > .space-y-5 {
+  padding-bottom: 2px;
+}
+
+/* DESKTOP */
+
+@media (min-width: 1024px) {
+  .office-shell[data-collapsed="true"] {
+    --sidebar-width: 80px;
+  }
+
+  .office-workspace {
+    padding-left: calc(
+      var(--sidebar-width) + var(--shell-space) * 2
+    );
+  }
+
+  .office-shell[data-collapsed="true"] .sidebar-brand {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  .office-shell[data-collapsed="true"] .sidebar-scroll {
+    padding-inline: 12px;
+  }
+
+  .office-shell[data-collapsed="true"] .sidebar-nav-items a {
+    justify-content: center;
+    min-height: 46px;
+    padding-inline: 0;
+  }
+
+  .office-shell[data-collapsed="true"] .sidebar-nav-group {
+    margin-bottom: 16px;
+  }
+
+  .office-shell[data-collapsed="true"] .sidebar-nav-items a svg {
+    display: block;
+    width: 21px;
+    height: 21px;
+    flex-shrink: 0;
+    opacity: 1;
+    visibility: visible;
+  }
+}
+
+/* SMALL LAPTOPS */
+
+@media (min-width: 1024px) and (max-width: 1366px) {
+  .office-shell {
+    --sidebar-width: 238px;
+    --content-padding: 16px;
+    --header-height: 64px;
+  }
+
+  .office-shell[data-collapsed="true"] {
+    --sidebar-width: 76px;
+  }
+}
+
+/* SHORT DESKTOP SCREENS */
+
+@media (max-height: 780px) and (pointer: fine) {
+  .office-sidebar .sidebar-nav-group {
+    margin-bottom: 12px;
+  }
+
+  .office-sidebar .sidebar-nav-items {
+    gap: 2px;
+  }
+
+  .office-sidebar .sidebar-nav-items a {
+    min-height: 38px;
+    padding-block: 6px;
+  }
+
+  .office-sidebar .sidebar-nav-label {
+    margin-bottom: 5px;
+  }
+}
+
+/* TABLET */
+
+@media (max-width: 1023px) {
+  .office-shell {
+    --shell-space: 10px;
+    --sidebar-width: 272px;
+    --header-height: 64px;
+    --content-padding: 16px;
+    --section-gap: 14px;
+  }
+
+  .office-sidebar {
+    max-width: calc(100vw - 40px);
+    border-radius: 22px;
+  }
+
+  .office-header {
+    border-radius: 18px;
+  }
+
+  .office-main {
+    border-radius: 18px;
+  }
+}
+
+/* MOBILE */
+
+@media (max-width: 639px) {
+  .office-shell {
+    --shell-space: 8px;
+    --header-height: 60px;
+    --content-padding: 12px;
+    --section-gap: 12px;
+  }
+
+  .office-header {
+    gap: 8px;
+    border-radius: 16px;
+    padding-block: 6px;
+  }
+
+  .office-main {
+    border-radius: 16px;
+  }
+}
+
+/* ACCESSIBILITY */
+
+@media (prefers-reduced-motion: reduce) {
+  .office-workspace,
+  .office-sidebar,
+  .office-main {
+    transition: none;
+    scroll-behavior: auto;
+  }
+}
