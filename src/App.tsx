@@ -1,3 +1,5 @@
+import { ExtensionsPage } from "./features/extensions/extensions-page";
+import { UnclassifiedPage } from "./features/unclassified/unclassified-page";
 import { DocumentsPage } from "./features/documents/documents-page";
 import { OfficeTooltipProvider } from "./shared/components/ui/office-tooltip";
 import { ApprovalsPage } from "./features/approvals/approvals-page";
@@ -37,7 +39,7 @@ const modules: ModuleRoute[] = [
   {
     path: "extensions",
     title: "Muddatni uzaytirish",
-    roles: ["FINAL_SIGNER", "DEPUTY", "EXECUTOR"],
+    roles: ["MAYOR", "FINAL_SIGNER", "DEPUTY", "EXECUTOR"],
   },
   {
     path: "unclassified",
@@ -99,6 +101,29 @@ function App() {
             <Route index element={<DashboardPage />} />
 
             <Route
+              path="extensions"
+              element={
+                <RoleGuard
+                  allowedRoles={["MAYOR", "FINAL_SIGNER", "DEPUTY", "EXECUTOR"]}
+                >
+                  <ExtensionsPage />
+                </RoleGuard>
+              }
+            />
+
+            <Route
+              path="unclassified"
+              element={
+                <RoleGuard
+                  allowedRoles={["FINAL_SIGNER", "DEPUTY"]}
+                >
+                  <UnclassifiedPage />
+                </RoleGuard>
+              }
+            />
+
+
+            <Route
               path="documents"
               element={
                 <RoleGuard
@@ -151,7 +176,7 @@ function App() {
             />
 
             {modules
-              .filter((item) => !["tasks", "approvals", "documents"].includes(item.path))
+              .filter((item) => !["tasks", "approvals", "documents", "extensions", "unclassified"].includes(item.path))
               .map(({ path, title, roles }) => (
                 <Route
                   key={path}
@@ -184,5 +209,7 @@ function App() {
 }
 
 export default App;
+
+
 
 
