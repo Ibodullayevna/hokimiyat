@@ -1,3 +1,4 @@
+import { AdminDashboard } from "./components/admin-dashboard";
 import {
   ClipboardList,
   CircleCheck,
@@ -50,14 +51,7 @@ export function DashboardPage() {
   if (!user) return null;
 
   if (user.role === "ADMIN") {
-    return (
-      <section>
-        <h1 className="text-2xl font-semibold">Administrator paneli</h1>
-        <p className="mt-2 text-muted-foreground">
-          Foydalanuvchilar, guruhlar va tizim sozlamalarini boshqarish.
-        </p>
-      </section>
-    );
+    return <AdminDashboard />;
   }
 
   const tasks = allTasks.filter((task) => {
@@ -311,3 +305,4 @@ export function DashboardPage() {
     </div>
   );
 }
+
