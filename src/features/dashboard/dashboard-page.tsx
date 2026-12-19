@@ -19,7 +19,7 @@ import {
 } from "recharts";
 import { Link } from "react-router-dom";
 import { useSessionStore } from "../auth/session.store";
-import { directions } from "../../mocks/data";
+import { directions } from "../../shared/api/reference";
 import { useTaskStore } from "../tasks/task.store";
 import { getCurrentDelay } from "../tasks/task.metrics";
 import { StatusBadge } from "../../shared/components/data-display/status-badge";

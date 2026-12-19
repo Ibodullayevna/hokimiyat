@@ -1,8 +1,6 @@
-import { OfficeSelect } from "../../shared/components/forms/office-select";
-import { useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Building2,
-  Send,
   ShieldCheck,
   ArrowRight,
   ArrowLeft,
@@ -10,72 +8,95 @@ import {
   LockKeyhole,
   Info,
   Globe2,
+  Phone,
+  Send,
 } from "lucide-react";
 import { Navigate } from "react-router-dom";
+
+import { toApiError } from "../../shared/api/client";
 import {
-  ROLES,
-  ROLE_LABELS,
-  type Role,
-} from "../../shared/constants/permissions";
-import { demoEnabled, useSessionStore } from "./session.store";
+  getTelegramInitData,
+  useSessionStore,
+  type OtpChallenge,
+} from "./session.store";
+
+function formatPhoneInput(value: string) {
+  const digits = value.replace(/\D/g, "").replace(/^998/, "").slice(0, 9);
+  const parts = [digits.slice(0, 2), digits.slice(2, 5), digits.slice(5, 7), digits.slice(7, 9)];
+  return parts.filter(Boolean).join(" ");
+}
 
 export function LoginPage() {
   const user = useSessionStore((state) => state.user);
-  const signInDemo = useSessionStore((state) => state.signInDemo);
+  const status = useSessionStore((state) => state.status);
+  const requestOtp = useSessionStore((state) => state.requestOtp);
+  const verifyOtp = useSessionStore((state) => state.verifyOtp);
+  const telegramLogin = useSessionStore((state) => state.telegramLogin);
 
-  const [role, setRole] = useState<Role>(ROLES.MAYOR);
-  const [challenge, setChallenge] = useState(false);
+  const [phone, setPhone] = useState("");
+  const [challenge, setChallenge] = useState<OtpChallenge | null>(null);
   const [code, setCode] = useState("");
-  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const [telegram] = useState(() => getTelegramInitData());
+  const telegramTried = useRef(false);
 
-  if (user) {
+  useEffect(() => {
+    if (!challenge) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [challenge]);
+
+  useEffect(() => {
+    if (!telegram || telegramTried.current || user) return;
+    telegramTried.current = true;
+    setBusy(true);
+    telegramLogin(telegram)
+      .catch((exception) => setError(toApiError(exception).message))
+      .finally(() => setBusy(false));
+  }, [telegram, telegramLogin, user]);
+
+  if (user && status === "ready") {
     return <Navigate to="/" replace />;
   }
 
-  function startTelegramLogin() {
-    const authUrl = import.meta.env.VITE_TELEGRAM_LOGIN_URL;
+  const fullPhone = `+998${phone.replace(/\D/g, "")}`;
+  const resendLeft = challenge
+    ? Math.max(0, Math.ceil(challenge.resendIn - (now - challenge.requestedAt) / 1000))
+    : 0;
+  const expiresLeft = challenge
+    ? Math.max(0, Math.ceil(challenge.expiresIn - (now - challenge.requestedAt) / 1000))
+    : 0;
 
-    if (!authUrl) {
-      setNotice(
-        "Telegram Login xizmati backend bilan integratsiya qilingach faollashadi.",
-      );
-      return;
-    }
-
-    const url = new URL(authUrl, window.location.origin);
-
-    if (url.protocol !== "https:" && url.origin !== window.location.origin) {
-      setNotice("Autentifikatsiya manzili noto'g'ri sozlangan.");
-      return;
-    }
-
-    window.location.assign(url.href);
-  }
-
-  function openDemo() {
-    const isTablet = window.matchMedia(
-      "(min-width: 768px) and (max-width: 1279px)",
-    ).matches;
-
-    if (role === ROLES.ADMIN || isTablet) {
-      setChallenge(true);
+  async function sendCode(event?: FormEvent) {
+    event?.preventDefault();
+    if (busy) return;
+    setError("");
+    setBusy(true);
+    try {
+      const next = await requestOtp(fullPhone);
+      setChallenge(next);
+      setNow(Date.now());
       setCode("");
-      setNotice("");
-      return;
+    } catch (exception) {
+      setError(toApiError(exception).message);
+    } finally {
+      setBusy(false);
     }
-
-    signInDemo(role);
   }
 
-  function verifyDemoCode() {
-    if (!demoEnabled) return;
-
-    if (code !== "123456") {
-      setNotice("Namoyish kodi noto'g'ri kiritildi.");
-      return;
+  async function confirmCode(event: FormEvent) {
+    event.preventDefault();
+    if (!challenge || busy) return;
+    setError("");
+    setBusy(true);
+    try {
+      await verifyOtp(challenge.phone, code);
+    } catch (exception) {
+      setError(toApiError(exception).message);
+      setBusy(false);
     }
-
-    signInDemo(role);
   }
 
   return (
@@ -174,7 +195,36 @@ export function LoginPage() {
 
         <div className="flex flex-1 items-center justify-center py-10">
           <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_12px_50px_rgba(15,23,42,0.06)] sm:p-10">
-            {!challenge ? (
+            {telegram ? (
+              <div className="text-center">
+                <div className="mx-auto mb-6 flex size-12 items-center justify-center rounded-xl bg-blue-50 text-primary">
+                  <Send size={24} strokeWidth={1.7} />
+                </div>
+                <h2 className="text-2xl font-semibold tracking-tight">Telegram orqali kirish</h2>
+                <p className="mt-3 text-sm leading-6 text-muted-foreground">
+                  {busy || status === "loading"
+                    ? "Telegram hisobingiz tekshirilmoqda..."
+                    : error
+                      ? "Kirish amalga oshmadi."
+                      : "Profil ochilmoqda..."}
+                </p>
+                {error && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError("");
+                      setBusy(true);
+                      telegramLogin(telegram)
+                        .catch((exception) => setError(toApiError(exception).message))
+                        .finally(() => setBusy(false));
+                    }}
+                    className="mt-6 min-h-12 w-full rounded-lg bg-primary font-medium text-white hover:bg-primary/90"
+                  >
+                    Qayta urinish
+                  </button>
+                )}
+              </div>
+            ) : !challenge ? (
               <>
                 <div className="mb-7">
                   <div className="mb-6 flex size-12 items-center justify-center rounded-xl bg-blue-50 text-primary">
@@ -186,109 +236,81 @@ export function LoginPage() {
                   </h2>
 
                   <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                    Tizimga biriktirilgan Telegram akkauntingiz orqali xizmat
-                    kabinetingizga kiring.
+                    Tizimda ro'yxatdan o'tgan telefon raqamingizni kiriting.
+                    Raqamingizga SMS orqali tasdiqlash kodi yuboriladi.
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={startTelegramLogin}
-                  className="flex min-h-13 w-full items-center justify-center gap-3 rounded-lg bg-primary px-5 font-medium text-white transition-colors hover:bg-primary/90"
-                >
-                  <Send size={20} />
-                  Telegram orqali kirish
-                  <ArrowRight size={18} className="ml-auto" />
-                </button>
+                <form onSubmit={sendCode} className="space-y-4">
+                  <label htmlFor="phone" className="block text-sm font-medium">
+                    Telefon raqami
+                  </label>
+
+                  <div className="flex h-13 items-center overflow-hidden rounded-lg border focus-within:ring-2 focus-within:ring-primary/30">
+                    <span className="flex h-full items-center gap-2 border-r bg-slate-50 px-3 text-sm font-medium text-slate-600">
+                      <Phone size={16} />
+                      +998
+                    </span>
+                    <input
+                      id="phone"
+                      type="tel"
+                      inputMode="numeric"
+                      autoComplete="tel-national"
+                      required
+                      placeholder="90 123 45 67"
+                      value={phone}
+                      onChange={(event) => setPhone(formatPhoneInput(event.target.value))}
+                      className="h-full flex-1 px-3 text-lg tracking-wide outline-none"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={busy || phone.replace(/\D/g, "").length !== 9}
+                    className="flex min-h-13 w-full items-center justify-center gap-3 rounded-lg bg-primary px-5 font-medium text-white transition-colors hover:bg-primary/90 disabled:opacity-60"
+                  >
+                    {busy ? "Yuborilmoqda..." : "Kod olish"}
+                    <ArrowRight size={18} className="ml-auto" />
+                  </button>
+                </form>
 
                 <div className="mt-5 flex items-start gap-3 rounded-lg bg-slate-50 p-4 text-xs leading-5 text-slate-600">
                   <Info size={17} className="mt-0.5 shrink-0" />
-
                   <p>
-                    Kirish huquqi administrator tomonidan tasdiqlangan Telegram
-                    akkauntlariga beriladi.
+                    Kirish huquqi administrator tomonidan ro'yxatga olingan
+                    xodimlarga beriladi. Telegram bot ichidagi ilovadan
+                    kirganingizda kod talab qilinmaydi.
                   </p>
                 </div>
-
-                {demoEnabled && (
-                  <div className="mt-8 border-t pt-6">
-                    <h3 className="font-semibold">Namoyish rejimi</h3>
-
-                    <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                      Sinov ma'lumotlari bilan tizim imkoniyatlarini ko'rish
-                    </p>
-
-                    <label
-                      htmlFor="demo-role"
-                      className="mt-4 block text-sm font-medium"
-                    >
-                      Foydalanuvchi roli
-                    </label>
-
-                    <OfficeSelect
-                      id="demo-role"
-                      value={role}
-                      onChange={(event) => setRole(event.target.value as Role)}
-                      className="mt-2 min-h-12 w-full rounded-lg border bg-white px-3 text-sm"
-                    >
-                      {Object.values(ROLES).map((item) => (
-                        <option key={item} value={item}>
-                          {ROLE_LABELS[item]}
-                        </option>
-                      ))}
-                    </OfficeSelect>
-
-                    <button
-                      type="button"
-                      onClick={openDemo}
-                      className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-lg border bg-slate-50 px-4 font-medium transition-colors hover:bg-slate-100"
-                    >
-                      Demo kabinetni ochish
-                      <ArrowRight size={17} />
-                    </button>
-                  </div>
-                )}
               </>
             ) : (
               <>
                 <button
                   type="button"
                   onClick={() => {
-                    setChallenge(false);
-                    setNotice("");
+                    setChallenge(null);
+                    setError("");
                     setCode("");
                   }}
                   className="mb-6 flex min-h-11 items-center gap-2 text-sm text-slate-600 hover:text-primary"
                 >
                   <ArrowLeft size={17} />
-                  Orqaga qaytish
+                  Raqamni o'zgartirish
                 </button>
 
                 <div className="mb-5 flex size-12 items-center justify-center rounded-xl bg-blue-50 text-primary">
                   <ShieldCheck size={26} />
                 </div>
 
-                <h2 className="text-2xl font-semibold">
-                  Qo'shimcha tasdiqlash
-                </h2>
+                <h2 className="text-2xl font-semibold">SMS kodni kiriting</h2>
 
                 <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                  Telegram bot orqali yuboriladigan bir martalik tasdiqlash
-                  kodi.
+                  Agar raqam tizimda ro'yxatdan o'tgan bo'lsa,{" "}
+                  <strong className="text-foreground">{challenge.maskedPhone}</strong>{" "}
+                  raqamiga tasdiqlash kodi yuborildi.
                 </p>
 
-                <div className="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-                  Demo tasdiqlash kodi: <strong>123456</strong>. Haqiqiy
-                  Telegram xabari yuborilmagan.
-                </div>
-
-                <form
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    verifyDemoCode();
-                  }}
-                  className="mt-6 space-y-4"
-                >
+                <form onSubmit={confirmCode} className="mt-6 space-y-4">
                   <label htmlFor="otp" className="block text-sm font-medium">
                     Tasdiqlash kodi
                   </label>
@@ -299,32 +321,46 @@ export function LoginPage() {
                     inputMode="numeric"
                     value={code}
                     autoComplete="one-time-code"
+                    autoFocus
                     maxLength={6}
                     required
                     placeholder="000000"
-                    onChange={(event) =>
-                      setCode(event.target.value.replace(/\D/g, ""))
-                    }
+                    onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
                     className="h-14 w-full rounded-lg border text-center text-2xl font-semibold tracking-[0.6em]"
                   />
 
+                  <p className="text-xs text-muted-foreground">
+                    {expiresLeft > 0
+                      ? `Kod ${Math.floor(expiresLeft / 60)}:${String(expiresLeft % 60).padStart(2, "0")} davomida amal qiladi.`
+                      : "Kod muddati tugadi. Yangi kod so'rang."}
+                  </p>
+
                   <button
                     type="submit"
-                    disabled={code.length !== 6}
-                    className="min-h-12 w-full rounded-lg bg-primary font-medium text-white hover:bg-primary/90"
+                    disabled={busy || code.length !== 6 || expiresLeft === 0}
+                    className="min-h-12 w-full rounded-lg bg-primary font-medium text-white hover:bg-primary/90 disabled:opacity-60"
                   >
-                    Tasdiqlash
+                    {busy ? "Tekshirilmoqda..." : "Tasdiqlash"}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={busy || resendLeft > 0}
+                    onClick={() => void sendCode()}
+                    className="min-h-11 w-full rounded-lg border text-sm font-medium hover:bg-slate-50 disabled:opacity-60"
+                  >
+                    {resendLeft > 0 ? `Qayta yuborish (${resendLeft} s)` : "Kodni qayta yuborish"}
                   </button>
                 </form>
               </>
             )}
 
-            {notice && (
+            {error && (
               <div
-                role="status"
-                className="mt-5 rounded-lg border border-blue-100 bg-blue-50 p-4 text-sm leading-6 text-blue-800"
+                role="alert"
+                className="mt-5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm leading-6 text-red-800"
               >
-                {notice}
+                {error}
               </div>
             )}
           </div>
@@ -337,6 +373,3 @@ export function LoginPage() {
     </main>
   );
 }
-
-
-

@@ -38,9 +38,9 @@ export function DelegationDialog({
       ["DEPUTY", "FINAL_SIGNER"].includes(item.role),
   );
 
-  function submit() {
+  async function submit() {
     try {
-      createDelegation({
+      await createDelegation({
         ownerId,
         substituteId,
         start,

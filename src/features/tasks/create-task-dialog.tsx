@@ -10,7 +10,7 @@ import {
   FileText,
   Info,
 } from "lucide-react";
-import { directions } from "../../mocks/data";
+import { directions } from "../../shared/api/reference";
 import { useSessionStore } from "../auth/session.store";
 import { useTaskStore } from "./task.store";
 import {
@@ -38,6 +38,7 @@ export function CreateTaskDialog({
   const user = useSessionStore((state) => state.user);
   const createTask = useTaskStore((state) => state.createTask);
 
+  const [submitting, setSubmitting] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [directionId, setDirectionId] = useState(
@@ -92,12 +93,14 @@ export function CreateTaskDialog({
     >
       <form
         className="flex max-h-[inherit] flex-col overflow-hidden"
-        onSubmit={(event) => {
+        onSubmit={async (event) => {
           event.preventDefault();
+          if (submitting) return;
           setError("");
+          setSubmitting(true);
 
           try {
-            const taskId = createTask({
+            const taskId = await createTask({
               title,
               description,
               directionId,
@@ -115,6 +118,8 @@ export function CreateTaskDialog({
                 ? exception.message
                 : "Topshiriq yaratilmadi.",
             );
+          } finally {
+            setSubmitting(false);
           }
         }}
       >
@@ -491,7 +496,8 @@ export function CreateTaskDialog({
 
             <button
               type="submit"
-              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90"
+              disabled={submitting}
+              className="inline-flex min-h-12 disabled:opacity-60 items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90"
             >
               <Send size={17} />
               Topshiriq berish

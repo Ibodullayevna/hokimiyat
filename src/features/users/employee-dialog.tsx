@@ -9,7 +9,7 @@ import {
   type Role,
 } from "../../shared/constants/permissions";
 
-import { directions } from "../../mocks/data";
+import { directions } from "../../shared/api/reference";
 
 import { OfficeDialog } from "../../shared/components/overlays/office-dialog";
 import { OfficeInput } from "../../shared/components/forms/office-input";
@@ -47,7 +47,7 @@ export function EmployeeDialog({
   const update = (values: Partial<ManagedEmployee>) =>
     setDraft((current) => ({ ...current, ...values }));
 
-  function submit() {
+  async function submit() {
     try {
       if (!draft.fullName.trim() || !draft.position.trim()) {
         throw new Error("F.I.Sh. va lavozimni kiriting.");
@@ -64,13 +64,11 @@ export function EmployeeDialog({
         throw new Error("Yo'nalishni tanlang.");
       }
 
-      if (draft.active && !draft.telegramId) {
-        throw new Error(
-          "Avval Telegram orqali ro'yxatdan o'tish tasdiqlanishi kerak.",
-        );
+      if (draft.active && !draft.phone) {
+        throw new Error("Faol xodim uchun telefon raqami majburiy (SMS orqali kirish).");
       }
 
-      saveEmployee({
+      await saveEmployee({
         ...draft,
         fullName: draft.fullName.trim(),
         position: draft.position.trim(),

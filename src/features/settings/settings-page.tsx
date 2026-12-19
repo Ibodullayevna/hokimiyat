@@ -67,9 +67,9 @@ export function SettingsPage() {
   const changed =
     JSON.stringify(settings) !== JSON.stringify(draft);
 
-  function submit() {
+  async function submit() {
     try {
-      save(draft);
+      await save(draft);
       setError("");
       setSuccess(true);
     } catch (error) {

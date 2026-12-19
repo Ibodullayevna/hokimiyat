@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { Download, FileSpreadsheet, LoaderCircle, Upload } from "lucide-react";
 
-import { directions } from "../../mocks/data";
+import { directions } from "../../shared/api/reference";
 
 import { useAdministrationStore } from "../administration/stores/administration.store";
 import type { ManagedEmployee } from "../administration/types/administration.types";
@@ -217,12 +217,16 @@ export function EmployeeImport({ onClose }: EmployeeImportProps) {
     }
   }
 
-  function submit() {
-    if (!valid.length || invalid.length) return;
+  async function submit() {
+    if (!valid.length || invalid.length || loading) return;
+
+    setLoading(true);
+    let saved = 0;
 
     try {
       for (const row of valid) {
-        saveEmployee(row.employee);
+        await saveEmployee(row.employee);
+        saved++;
       }
 
       setSuccess(`${valid.length} nafar xodim muvaffaqiyatli qo'shildi.`);
@@ -230,8 +234,12 @@ export function EmployeeImport({ onClose }: EmployeeImportProps) {
       setRows([]);
     } catch (error) {
       setError(
-        error instanceof Error ? error.message : "Import amalga oshmadi.",
+        `${saved} nafar xodim qo'shildi. ` +
+          (error instanceof Error ? error.message : "Import amalga oshmadi."),
       );
+      setRows((current) => current.slice(saved));
+    } finally {
+      setLoading(false);
     }
   }
 

@@ -1,117 +1,75 @@
 import { create } from "zustand";
 
-import { mahallas } from "../../tasks/task.constants";
-import { directions } from "../../../mocks/data";
+import { api, fetchAll, toApiError } from "../../../shared/api/client";
+import type { ApiUser } from "../../../shared/api/mappers";
+import { loadReference } from "../../../shared/api/reference";
 import { useSessionStore } from "../../auth/session.store";
-
 import type {
   ManagedEmployee,
   ManagedGroup,
   ManagedMahalla,
 } from "../types/administration.types";
 
-const names = [
-  "Akmal Karimov",
-  "Dilshod Rahimov",
-  "Madina Ismoilova",
-  "Javohir Nazarov",
-  "Zilola Ahmedova",
-  "Sardor Ergashev",
-];
+interface ApiMahalla {
+  id: string;
+  name: string;
+  active: boolean;
+  manager: string | null;
+  created_at: string;
+}
 
-const initialEmployees: ManagedEmployee[] = mahallas.map(
-  (mahalla, index) => ({
-    id: `executor-${index + 1}`,
-    fullName: names[index] ?? `Xodim ${index + 1}`,
-    position: "Mahalla mas'ul xodimi",
-    phone: index === 2 ? "+998000000001" : "", telegramId: index === 2 ? "" : `demo-${index + 1}`,
-    directionId: directions[index % directions.length].id,
-    mahallaId: mahalla.id,
-    role: "EXECUTOR",
-    active: index !== 2,
-  }),
-);
+interface ApiGroup {
+  id: string;
+  name: string;
+  telegram_id: string;
+  direction: string | null;
+  mahalla: string | null;
+  status: ManagedGroup["status"];
+  created_at: string;
+}
 
-const managementEmployees: ManagedEmployee[] = [
-  {
-    id: "mayor-1",
-    fullName: "Tuman hokimi",
-    position: "Tuman hokimi",
-    role: "MAYOR",
-    phone: "",
-    telegramId: "demo-mayor",
-    directionId: "",
-    mahallaId: "",
-    active: true,
-  },
-  {
-    id: "final-1",
-    fullName: "Davlat aka",
-    position: "Yakuniy imzolovchi",
-    role: "FINAL_SIGNER",
-    phone: "",
-    telegramId: "demo-final",
-    directionId: "",
-    mahallaId: "",
-    active: true,
-  },
-  {
-    id: "admin-1",
-    fullName: "Tizim administratori",
-    position: "IT mutaxassisi",
-    role: "ADMIN",
-    phone: "",
-    telegramId: "demo-admin",
-    directionId: "",
-    mahallaId: "",
-    active: true,
-  },
+const mapEmployee = (item: ApiUser): ManagedEmployee => ({
+  id: item.id,
+  fullName: item.full_name,
+  position: item.position,
+  phone: item.phone ?? "",
+  telegramId: item.telegram_id ?? "",
+  directionId: item.direction ?? "",
+  mahallaId: item.mahalla ?? "",
+  role: item.role,
+  active: item.active,
+});
 
-  ...directions.map((direction, index) => ({
-    id: direction.deputyId,
-    fullName: `${direction.name} rahbari`,
-    position: "Hokim o'rinbosari",
-    role: "DEPUTY" as const,
-    phone: "",
-    telegramId: `demo-deputy-${index + 1}`,
-    directionId: direction.id,
-    mahallaId: "",
-    active: true,
-  })),
-];
+const mapMahalla = (item: ApiMahalla): ManagedMahalla => ({
+  id: item.id,
+  name: item.name,
+  active: item.active,
+  managerId: item.manager ?? "",
+  createdAt: item.created_at,
+});
 
-const initialMahallas: ManagedMahalla[] = mahallas.map(
-  (mahalla, index) => ({
-    id: mahalla.id,
-    name: mahalla.name,
-    active: true,
-    managerId: index === 4 ? "" : initialEmployees[index].id,
-    createdAt: new Date().toISOString(),
-  }),
-);
-
-const initialGroups: ManagedGroup[] = mahallas.map(
-  (mahalla, index) => ({
-    id: `telegram-group-${index + 1}`,
-    name: `${mahalla.name} MFY`,
-    telegramId: `-10090000000${index + 1}`,
-    directionId: directions[index % directions.length].id,
-    mahallaId: index === 3 ? "" : mahalla.id,
-    status: index === 3 ? "PENDING" : "ACTIVE",
-    createdAt: new Date(
-      Date.now() - (index + 1) * 3600000,
-    ).toISOString(),
-  }),
-);
+const mapGroup = (item: ApiGroup): ManagedGroup => ({
+  id: item.id,
+  name: item.name,
+  telegramId: item.telegram_id,
+  directionId: item.direction ?? "",
+  mahallaId: item.mahalla ?? "",
+  status: item.status,
+  createdAt: item.created_at,
+});
 
 interface AdministrationState {
   mahallas: ManagedMahalla[];
   employees: ManagedEmployee[];
   groups: ManagedGroup[];
 
-  saveMahalla: (item: ManagedMahalla) => void;
-  saveEmployee: (item: ManagedEmployee) => void;
-  saveGroup: (item: ManagedGroup) => void;
+  load: (options: { employees: boolean }) => Promise<void>;
+  reset: () => void;
+
+  /** Resolves to the saved mahalla id (new mahallas get their id from the server). */
+  saveMahalla: (item: ManagedMahalla) => Promise<string>;
+  saveEmployee: (item: ManagedEmployee) => Promise<void>;
+  saveGroup: (item: ManagedGroup) => Promise<void>;
 }
 
 function requireAdmin() {
@@ -120,145 +78,146 @@ function requireAdmin() {
   }
 }
 
-function upsert<T extends { id: string }>(
-  list: T[],
-  item: T,
-): T[] {
+function upsert<T extends { id: string }>(list: T[], item: T): T[] {
   return list.some((entry) => entry.id === item.id)
-    ? list.map((entry) => entry.id === item.id ? item : entry)
+    ? list.map((entry) => (entry.id === item.id ? item : entry))
     : [item, ...list];
 }
 
-export const useAdministrationStore =
-  create<AdministrationState>((set, get) => ({
-    mahallas: initialMahallas,
-    employees: [...managementEmployees, ...initialEmployees],
-    groups: initialGroups,
+const blank = (value: string) => (value ? value : null);
 
-    saveMahalla(item) {
-      requireAdmin();
+export const useAdministrationStore = create<AdministrationState>((set, get) => {
+  async function reloadReferenceData() {
+    await loadReference(true).catch(() => undefined);
+  }
 
-      if (!item.name.trim()) {
-        throw new Error("Mahalla nomini kiriting.");
-      }
+  return {
+    mahallas: [],
+    employees: [],
+    groups: [],
 
-      if (
-        get().mahallas.some(
-          (entry) =>
-            entry.id !== item.id &&
-            entry.name.trim().toLowerCase() ===
-              item.name.trim().toLowerCase(),
-        )
-      ) {
-        throw new Error("Bu mahalla avval qo'shilgan.");
-      }
+    async load({ employees }) {
+      const [users, mahallas, groups] = await Promise.all([
+        employees ? fetchAll<ApiUser>("/users/") : Promise.resolve([]),
+        fetchAll<ApiMahalla>("/mahallas/"),
+        fetchAll<ApiGroup>("/groups/"),
+      ]);
 
-      if (
-        item.managerId &&
-        !get().employees.some(
-          (employee) =>
-            employee.id === item.managerId &&
-            employee.active,
-        )
-      ) {
-        throw new Error("Faol mas'ul xodimni tanlang.");
-      }
-
-      set((state) => ({
-        mahallas: upsert(
-          state.mahallas.map((entry) =>
-            item.managerId &&
-            entry.managerId === item.managerId &&
-            entry.id !== item.id
-              ? { ...entry, managerId: "" }
-              : entry,
-          ),
-          { ...item, name: item.name.trim() },
-        ),
-
-        employees: state.employees.map((employee) =>
-          employee.id === item.managerId
-            ? { ...employee, mahallaId: item.id }
-            : employee,
-        ),
-      }));
+      set({
+        employees: users.map(mapEmployee),
+        mahallas: mahallas.map(mapMahalla),
+        groups: groups.map(mapGroup),
+      });
     },
 
-    saveEmployee(item) {
-      requireAdmin();
+    reset() {
+      set({ mahallas: [], employees: [], groups: [] });
+    },
 
+    async saveMahalla(item) {
+      requireAdmin();
+      if (!item.name.trim()) throw new Error("Mahalla nomini kiriting.");
+
+      const exists = get().mahallas.some((entry) => entry.id === item.id);
+      const body = { name: item.name.trim(), active: item.active, manager: blank(item.managerId) };
+
+      let saved: ManagedMahalla;
+      try {
+        const { data } = exists
+          ? await api.patch<ApiMahalla>(`/mahallas/${item.id}/`, body)
+          : await api.post<ApiMahalla>("/mahallas/", body);
+        saved = mapMahalla(data);
+
+        set((state) => ({
+          // The server moves a manager to their new mahalla; mirror it.
+          mahallas: upsert(
+            state.mahallas.map((entry) =>
+              saved.managerId && entry.managerId === saved.managerId && entry.id !== saved.id
+                ? { ...entry, managerId: "" }
+                : entry,
+            ),
+            saved,
+          ),
+          employees: state.employees.map((employee) =>
+            employee.id === saved.managerId ? { ...employee, mahallaId: saved.id } : employee,
+          ),
+        }));
+      } catch (error) {
+        throw toApiError(error);
+      }
+
+      await reloadReferenceData();
+      return saved.id;
+    },
+
+    async saveEmployee(item) {
+      requireAdmin();
       if (!item.fullName.trim() || !item.position.trim()) {
         throw new Error("F.I.Sh. va lavozimni kiriting.");
       }
 
-      if (item.phone && !/^\+998\d{9}$/.test(item.phone)) {
-        throw new Error("Telefon raqami noto'g'ri.");
+      const exists = get().employees.some((entry) => entry.id === item.id);
+      const body = {
+        full_name: item.fullName.trim(),
+        position: item.position.trim(),
+        phone: item.phone,
+        telegram_id: blank(item.telegramId),
+        direction: blank(item.directionId),
+        mahalla: blank(item.mahallaId),
+        role: item.role,
+        active: item.active,
+      };
+
+      try {
+        const { data } = exists
+          ? await api.patch<ApiUser>(`/users/${item.id}/`, body)
+          : await api.post<ApiUser>("/users/", body);
+        const saved = mapEmployee(data);
+
+        set((state) => ({
+          employees: upsert(
+            state.employees.filter((entry) => entry.id !== item.id || exists),
+            saved,
+          ),
+          mahallas: state.mahallas.map((mahalla) =>
+            mahalla.managerId === saved.id && (!saved.active || mahalla.id !== saved.mahallaId)
+              ? { ...mahalla, managerId: "" }
+              : mahalla,
+          ),
+        }));
+      } catch (error) {
+        throw toApiError(error);
       }
 
-      if (
-        item.phone &&
-        get().employees.some(
-          (entry) =>
-            entry.id !== item.id &&
-            entry.phone === item.phone,
-        )
-      ) {
-        throw new Error("Bu telefon raqami mavjud.");
-      }
-
-      if (
-        item.telegramId &&
-        get().employees.some(
-          (entry) =>
-            entry.id !== item.id &&
-            entry.telegramId === item.telegramId,
-        )
-      ) {
-        throw new Error("Telegram ID boshqa xodimga biriktirilgan.");
-      }
-
-      set((state) => ({
-        employees: upsert(state.employees, item),
-
-        mahallas: state.mahallas.map((mahalla) =>
-          mahalla.managerId === item.id &&
-          (!item.active || mahalla.id !== item.mahallaId)
-            ? { ...mahalla, managerId: "" }
-            : mahalla,
-        ),
-      }));
+      await reloadReferenceData();
     },
 
-    saveGroup(item) {
+    async saveGroup(item) {
       requireAdmin();
-
-      if (!item.name.trim()) {
-        throw new Error("Guruh nomini kiriting.");
-      }
-
-      if (
-        item.status === "ACTIVE" &&
-        !item.directionId &&
-        !item.mahallaId
-      ) {
+      if (!item.name.trim()) throw new Error("Guruh nomini kiriting.");
+      if (item.status === "ACTIVE" && !item.directionId && !item.mahallaId) {
         throw new Error("Yo'nalish yoki mahallani tanlang.");
       }
 
-      if (
-        item.mahallaId &&
-        !get().mahallas.some(
-          (mahalla) =>
-            mahalla.id === item.mahallaId && mahalla.active,
-        )
-      ) {
-        throw new Error("Faol mahallani tanlang.");
+      const exists = get().groups.some((entry) => entry.id === item.id);
+      const body = {
+        name: item.name.trim(),
+        telegram_id: item.telegramId,
+        direction: blank(item.directionId),
+        mahalla: blank(item.mahallaId),
+        status: item.status,
+      };
+
+      try {
+        const { data } = exists
+          ? await api.patch<ApiGroup>(`/groups/${item.id}/`, body)
+          : await api.post<ApiGroup>("/groups/", body);
+        set((state) => ({ groups: upsert(state.groups, mapGroup(data)) }));
+      } catch (error) {
+        throw toApiError(error);
       }
 
-      set((state) => ({
-        groups: upsert(state.groups, item),
-      }));
+      await reloadReferenceData();
     },
-  }));
-
-
-
+  };
+});

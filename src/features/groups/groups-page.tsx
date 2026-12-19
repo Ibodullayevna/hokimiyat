@@ -7,7 +7,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
-import { directions } from "../../mocks/data";
+import { directions } from "../../shared/api/reference";
 
 import { useSessionStore } from "../auth/session.store";
 import { useAdministrationStore } from "../administration/stores/administration.store";
@@ -81,7 +81,7 @@ export function GroupsPage() {
         Number(a.status === "PENDING"),
     );
 
-  function submit() {
+  async function submit() {
     if (!draft) return;
 
     try {
@@ -97,7 +97,7 @@ export function GroupsPage() {
         throw new Error("Tasdiqlash uchun ajratilgan muddat tugagan.");
       }
 
-      saveGroup(draft);
+      await saveGroup(draft);
       setDraft(null);
     } catch (error) {
       setError(

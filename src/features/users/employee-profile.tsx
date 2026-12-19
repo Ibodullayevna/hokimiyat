@@ -16,7 +16,7 @@ import { useAdministrationStore } from "../administration/stores/administration.
 import { useSessionStore } from "../auth/session.store";
 import { useTaskStore, canViewTask } from "../tasks/task.store";
 
-import { directions } from "../../mocks/data";
+import { directions } from "../../shared/api/reference";
 import { ROLE_LABELS } from "../../shared/constants/permissions";
 
 import { calculateMetrics } from "../analytics/analytics.utils";

@@ -1,3 +1,5 @@
+import uuid
+
 from django.contrib.auth import password_validation
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
@@ -66,7 +68,15 @@ class UserSerializer(serializers.ModelSerializer):
 
 
 class UserCreateSerializer(UserSerializer):
+    username = serializers.RegexField(
+        r"^[\w.@+-]+$", max_length=150, required=False, help_text="Bo'sh qoldirilsa avtomatik yaratiladi"
+    )
     password = serializers.CharField(write_only=True, required=False, style={"input_type": "password"})
+
+    def validate_username(self, value):
+        if User.objects.filter(username=value).exists():
+            raise serializers.ValidationError("Bu login band.")
+        return value
 
     class Meta(UserSerializer.Meta):
         fields = UserSerializer.Meta.fields + ["password"]
@@ -77,6 +87,8 @@ class UserCreateSerializer(UserSerializer):
 
     def create(self, validated_data):
         password = validated_data.pop("password", None)
+        if not validated_data.get("username"):
+            validated_data["username"] = f"u{uuid.uuid4().hex[:12]}"
         user = User(**validated_data)
         if password:
             user.set_password(password)

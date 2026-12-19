@@ -1,5 +1,3 @@
-from django.conf import settings
-from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
@@ -23,6 +21,7 @@ from apps.accounts.views import (
 from apps.audit.views import AuditEntryViewSet
 from apps.core.views import HealthView, PlatformSettingsView, RolesView
 from apps.organization.views import DirectionViewSet, MahallaViewSet, TelegramGroupViewSet
+from apps.tasks.files import FileDownloadView
 from apps.tasks.views import DashboardView, ExtensionRequestViewSet, InboxDocumentViewSet, TaskViewSet
 
 router = DefaultRouter()
@@ -56,6 +55,7 @@ api_v1 = [
     path("settings/", PlatformSettingsView.as_view(), name="settings"),
     path("roles/", RolesView.as_view(), name="roles"),
     path("health/", HealthView.as_view(), name="health"),
+    path("files/<str:token>/", FileDownloadView.as_view(), name="file-download"),
     path("", include(router.urls)),
 ]
 
@@ -66,6 +66,3 @@ urlpatterns = [
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
     path("api/redoc/", SpectacularRedocView.as_view(url_name="schema"), name="redoc"),
 ]
-
-if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

@@ -1,5 +1,5 @@
 import type { Task, TaskDelay } from "../../shared/types/domain";
-import { directions } from "../../mocks/data";
+import { directions } from "../../shared/api/reference";
 import { executors } from "./task.constants";
 
 export function getCurrentDelay(task: Task): TaskDelay | null {
@@ -33,7 +33,7 @@ export function getCurrentDelay(task: Task): TaskDelay | null {
   if (task.status === "FINAL_REVIEW") {
     return {
       stage: "FINAL",
-      responsibleId: "final-1",
+      responsibleId: "",
       responsibleName: "Yakuniy imzochi",
       minutes: lateMinutes,
     };

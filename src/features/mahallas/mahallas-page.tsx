@@ -147,7 +147,7 @@ function MahallasMonitoringPage() {
             <ExportButtons
               filename="Mahallalar-reytingi"
               report={{
-                title: "Mahallalar reytingi — demo",
+                title: "Mahallalar reytingi",
                 description: `Hisobot oyi: ${month}`,
                 columns: [
                   "O'rin",

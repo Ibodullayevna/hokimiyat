@@ -1,5 +1,6 @@
 import { create } from "zustand";
 
+import { api, fetchAll, toApiError } from "../../shared/api/client";
 import { useSessionStore } from "../auth/session.store";
 import { useAdministrationStore } from "../administration/stores/administration.store";
 
@@ -13,38 +14,33 @@ export interface TelegramRequest {
   employeeId?: string;
 }
 
-interface RegistrationStore {
-  requests: TelegramRequest[];
-  approve: (requestId: string, employeeId: string) => void;
-  reject: (requestId: string) => void;
+interface ApiRegistration {
+  id: string;
+  telegram_id: string;
+  full_name: string;
+  phone: string;
+  status: TelegramRequest["status"];
+  employee: string | null;
+  created_at: string;
 }
 
-const initialRequests: TelegramRequest[] = [
-  {
-    id: "registration-1",
-    telegramId: "900000001",
-    fullName: "Madina Ismoilova",
-    phone: "+998000000001",
-    createdAt: new Date(Date.now() - 1800000).toISOString(),
-    status: "PENDING",
-  },
-  {
-    id: "registration-2",
-    telegramId: "900000002",
-    fullName: "Azizbek Aliyev",
-    phone: "+998000000002",
-    createdAt: new Date(Date.now() - 3600000).toISOString(),
-    status: "PENDING",
-  },
-  {
-    id: "registration-3",
-    telegramId: "900000003",
-    fullName: "Nodira Salimova",
-    phone: "+998000000003",
-    createdAt: new Date(Date.now() - 7200000).toISOString(),
-    status: "PENDING",
-  },
-];
+const mapRequest = (item: ApiRegistration): TelegramRequest => ({
+  id: item.id,
+  telegramId: item.telegram_id,
+  fullName: item.full_name,
+  phone: item.phone,
+  createdAt: item.created_at,
+  status: item.status,
+  employeeId: item.employee ?? undefined,
+});
+
+interface RegistrationStore {
+  requests: TelegramRequest[];
+  load: () => Promise<void>;
+  reset: () => void;
+  approve: (requestId: string, employeeId: string) => Promise<void>;
+  reject: (requestId: string) => Promise<void>;
+}
 
 function requireAdmin() {
   if (useSessionStore.getState().user?.role !== "ADMIN") {
@@ -52,73 +48,39 @@ function requireAdmin() {
   }
 }
 
-export const useRegistrationStore =
-  create<RegistrationStore>((set, get) => ({
-    requests: initialRequests,
-
-    approve(requestId, employeeId) {
-      requireAdmin();
-
-      const request = get().requests.find(
-        (item) =>
-          item.id === requestId &&
-          item.status === "PENDING",
-      );
-
-      const administration = useAdministrationStore.getState();
-
-      const employee = administration.employees.find(
-        (item) => item.id === employeeId,
-      );
-
-      if (!request || !employee) {
-        throw new Error("Ariza yoki xodim topilmadi.");
-      }
-
-      if (!employee.phone || employee.phone !== request.phone) {
-        throw new Error("Telefon raqamlari mos kelmaydi.");
-      }
-
-      if (employee.telegramId) {
-        throw new Error("Xodimga Telegram akkaunti avval biriktirilgan.");
-      }
-
-      if (
-        administration.employees.some(
-          (item) => item.telegramId === request.telegramId,
-        )
-      ) {
-        throw new Error("Ushbu Telegram ID avval ishlatilgan.");
-      }
-
-      administration.saveEmployee({
-        ...employee,
-        telegramId: request.telegramId,
-        active: true,
-      });
-
+export const useRegistrationStore = create<RegistrationStore>((set) => {
+  async function post(path: string, body: unknown = {}) {
+    requireAdmin();
+    try {
+      const { data } = await api.post<ApiRegistration>(path, body);
+      const saved = mapRequest(data);
       set((state) => ({
-        requests: state.requests.map((item) =>
-          item.id === requestId
-            ? {
-                ...item,
-                status: "APPROVED",
-                employeeId,
-              }
-            : item,
-        ),
+        requests: state.requests.map((item) => (item.id === saved.id ? saved : item)),
       }));
+    } catch (error) {
+      throw toApiError(error);
+    }
+  }
+
+  return {
+    requests: [],
+
+    async load() {
+      const rows = await fetchAll<ApiRegistration>("/registration-requests/");
+      set({ requests: rows.map(mapRequest) });
     },
 
-    reject(requestId) {
-      requireAdmin();
-
-      set((state) => ({
-        requests: state.requests.map((item) =>
-          item.id === requestId && item.status === "PENDING"
-            ? { ...item, status: "REJECTED" }
-            : item,
-        ),
-      }));
+    reset() {
+      set({ requests: [] });
     },
-  }));
+
+    async approve(requestId, employeeId) {
+      await post(`/registration-requests/${requestId}/approve/`, { employee: employeeId });
+      await useAdministrationStore.getState().load({ employees: true });
+    },
+
+    async reject(requestId) {
+      await post(`/registration-requests/${requestId}/reject/`);
+    },
+  };
+});

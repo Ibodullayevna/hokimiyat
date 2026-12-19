@@ -380,3 +380,50 @@ class InboxTests(APITestBase):
         self.auth(self.executor)
         submitted = self.client.post(f"/api/v1/tasks/{task['id']}/submit/", {}, format="json")
         self.assertEqual(submitted.json()["status"], "DEPUTY_REVIEW")
+
+
+class FileAndListTests(APITestBase):
+    def test_full_list_and_signed_download(self):
+        task = self.create_task(requirement="DOCUMENT")
+        self.auth(self.executor)
+        self.client.post(f"/api/v1/tasks/{task['id']}/accept/")
+        self.client.post(f"/api/v1/tasks/{task['id']}/documents/", {"file": upload()}, format="multipart")
+
+        rows = self.client.get("/api/v1/tasks/?full=true").json()["results"]
+        self.assertEqual(len(rows[0]["documents"]), 1)
+        self.assertIn("timeline", rows[0])
+        url = rows[0]["documents"][0]["url"]
+        self.assertIn("/api/v1/files/", url)
+
+        self.client.force_authenticate(None)
+        response = self.client.get(url.replace("http://testserver", ""))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(b"".join(response.streaming_content), PDF)
+        self.assertIn("inline", response["Content-Disposition"])
+
+        tampered = url.replace("http://testserver", "")[:-3] + "xx/"
+        self.assertEqual(self.client.get(tampered).status_code, 404)
+
+    def test_admin_creates_user_without_username(self):
+        self.auth(self.admin)
+        response = self.client.post(
+            "/api/v1/users/",
+            {"full_name": "Yangi", "role": "EXECUTOR", "phone": "+998901230000", "direction": str(self.finance.pk)},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertTrue(response.json()["username"].startswith("u"))
+
+    def test_mahalla_manager_sync(self):
+        from apps.organization.models import Mahalla
+
+        self.auth(self.admin)
+        other = Mahalla.objects.create(name="Boshqa", manager=self.executor)
+        response = self.client.patch(
+            f"/api/v1/mahallas/{self.mahalla.pk}/", {"manager": str(self.executor.pk)}, format="json"
+        )
+        self.assertEqual(response.status_code, 200)
+        other.refresh_from_db()
+        self.executor.refresh_from_db()
+        self.assertIsNone(other.manager_id)
+        self.assertEqual(self.executor.mahalla_id, self.mahalla.pk)
