@@ -123,19 +123,19 @@ const navigationGroups: NavigationGroup[] = [
     ],
   },
   {
-    title: "Tizim boshqaruvi",
+    title: "Tashkiliy tuzilma",
     items: [
       {
         to: "/users",
         label: "Foydalanuvchilar",
         icon: Users,
-        roles: ["ADMIN", "FINAL_SIGNER"],
+        roles: ["MAYOR", "ADMIN", "FINAL_SIGNER"],
       },
       {
         to: "/groups",
         label: "Telegram guruhlari",
         icon: Layers,
-        roles: ["ADMIN", "FINAL_SIGNER"],
+        roles: ["MAYOR", "ADMIN", "FINAL_SIGNER"],
       },
       {
         to: "/settings",
@@ -240,7 +240,11 @@ export function MainLayout() {
   const pageName =
     path.startsWith("/tasks/") && path !== "/tasks/new"
       ? "Topshiriq tafsilotlari"
-      : (routeItem?.label ?? "Ish kabineti");
+      : user.role === "MAYOR" && path === "/users"
+        ? "Xodimlar faoliyati"
+        : user.role === "MAYOR" && path === "/groups"
+          ? "Guruhlar monitoringi"
+          : (routeItem?.label ?? "Ish kabineti");
 
   return (
     <div className="office-shell bg-background" data-collapsed={collapsed}>
@@ -317,7 +321,13 @@ export function MainLayout() {
                 </p>
 
                 <div className="sidebar-nav-items flex flex-col">
-                  {items.map(({ to, label, icon: Icon }) => {
+                  {items.map(({ to, label: originalLabel, icon: Icon }) => {
+                    const label =
+                      user.role === "MAYOR" && to === "/users"
+                        ? "Xodimlar faoliyati"
+                        : user.role === "MAYOR" && to === "/groups"
+                          ? "Guruhlar monitoringi"
+                          : originalLabel;
                     const count =
                       to === "/tasks"
                         ? activeTaskCount
@@ -564,6 +574,8 @@ export function MainLayout() {
     </div>
   );
 }
+
+
 
 
 
