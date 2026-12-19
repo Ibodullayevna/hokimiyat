@@ -46,6 +46,10 @@ export interface Direction {
 }
 
 export interface TaskDocument {
+  originalFile?: File;
+  capturedAt?: string;
+  captureLocation?: string;
+  livePhoto?: boolean;
   id: string;
   name: string;
   mimeType: string;
@@ -131,4 +135,5 @@ export interface Task {
   cancellationReason?: string;
   actUrl?: string;
 }
+
 

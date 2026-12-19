@@ -1,3 +1,6 @@
+import { ReviewDocumentViewer } from "../../shared/components/files/review-document-viewer";
+import { Camera as LiveCameraIcon } from "lucide-react";
+import { UploadDocumentDialog as CameraDocumentDialog } from "../documents/upload-document-dialog";
 import { OfficeDialog } from "../../shared/components/overlays/office-dialog";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -46,6 +49,7 @@ export function TaskDetailPage() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [cameraDialogOpen, setCameraDialogOpen] = useState(false);
   const [preview, setPreview] = useState<TaskDocument | null>(null);
   const [previewOpened, setPreviewOpened] = useState(false);
 
@@ -381,6 +385,33 @@ export function TaskDetailPage() {
               </div>
 
               {hasPermission(user.role, PERMISSIONS.SUBMIT_REPORT) &&
+                !["NEW", "COMPLETED", "CANCELLED"].includes(task.status) && (
+                  <button
+                    type="button"
+                    disabled={uploading}
+                    onClick={() => setCameraDialogOpen(true)}
+                    className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2.5 rounded-2xl bg-[#176b5f] px-5 text-sm font-semibold text-[#faf9f4] shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#12594f] hover:shadow-md active:scale-[0.98]"
+                  >
+                    <LiveCameraIcon size={20} strokeWidth={1.8} />
+                    Suratga olish
+                  </button>
+                )}
+
+              {cameraDialogOpen && (
+                <CameraDocumentDialog
+                  initialMode="camera"
+                  user={user}
+                  tasks={[task]}
+                  onClose={() => setCameraDialogOpen(false)}
+                  onUploaded={() => {
+                    setCameraDialogOpen(false);
+                    setError("");
+                    setNotice("Hujjat muvaffaqiyatli biriktirildi.");
+                  }}
+                />
+              )}
+
+              {hasPermission(user.role, PERMISSIONS.SUBMIT_REPORT) &&
                 !["NEW", "CANCELLED"].includes(task.status) &&
                 task.requirement !== "LIVE_PHOTO" && (
                   <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm font-medium text-primary hover:bg-blue-50">
@@ -452,11 +483,7 @@ export function TaskDetailPage() {
                     type="button"
                     onClick={() => {
                       setPreview(document);
-                      setPreviewOpened(
-                        !document.url ||
-                        document.mimeType.startsWith("image/") ||
-                        document.mimeType === "application/pdf",
-                      );
+                      setPreviewOpened(!document.url && document.scanStatus === "SAFE");
                     }}
                     aria-label="Hujjatni ko'rish"
                     className="flex size-11 shrink-0 items-center justify-center rounded-lg border text-primary hover:bg-blue-50"
@@ -802,7 +829,7 @@ export function TaskDetailPage() {
         <OfficeDialog
           title={preview.name}
           description={`${preview.uploadedBy} · ${formatDate(preview.uploadedAt)}`}
-          wide
+          extraWide
           onClose={() => setPreview(null)}
           footer={
             <>
@@ -814,7 +841,7 @@ export function TaskDetailPage() {
               </button>
 
               <button
-                disabled={!previewOpened}
+                disabled={!previewOpened || preview.scanStatus !== "SAFE"}
                 onClick={() => {
                   store.markDocumentViewed(task.id, preview.id, user);
                   setPreview(null);
@@ -829,33 +856,11 @@ export function TaskDetailPage() {
         >
 
           {preview.url ? (
-            <div>
-              {preview.mimeType.startsWith("image/") && (
-                <img
-                  src={preview.url}
-                  alt={preview.name}
-                  className="mx-auto max-h-96 rounded-xl object-contain"
-                />
-              )}
-
-              {preview.mimeType === "application/pdf" && (
-                <iframe
-                  src={preview.url}
-                  title={preview.name}
-                  className="h-[450px] w-full rounded-xl border"
-                />
-              )}
-
-              <a
-                href={preview.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => setPreviewOpened(true)}
-                className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-accent px-4 font-medium text-primary"
-              >
-                Faylni ochish
-              </a>
-            </div>
+            <ReviewDocumentViewer
+              key={`${preview.id}-${preview.version}`}
+              file={preview}
+              onReady={setPreviewOpened}
+            />
           ) : (
             <div className="rounded-2xl border bg-background p-7">
               <p className="mb-5 text-xs font-semibold text-gold-foreground">
@@ -893,5 +898,8 @@ export function TaskDetailPage() {
     </section>
   );
 }
+
+
+
 
 

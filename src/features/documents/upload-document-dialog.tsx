@@ -1,3 +1,5 @@
+import { LiveCamera } from "../../shared/components/files/live-camera";
+import { Camera, FolderOpen } from "lucide-react";
 import { useState } from "react";
 import { LoaderCircle, Upload } from "lucide-react";
 import { OfficeDialog } from "../../shared/components/overlays/office-dialog";
@@ -7,6 +9,7 @@ import { useTaskStore } from "../tasks/task.store";
 import type { Task, User } from "../../shared/types/domain";
 
 interface UploadDocumentDialogProps {
+  initialMode?: "file" | "camera";
   user: User;
   tasks: Task[];
   onClose: () => void;
@@ -14,12 +17,17 @@ interface UploadDocumentDialogProps {
 }
 
 export function UploadDocumentDialog({
+  initialMode = "file",
   user,
   tasks,
   onClose,
   onUploaded,
 }: UploadDocumentDialogProps) {
-  const [taskId, setTaskId] = useState("");
+  const [taskId, setTaskId] = useState(
+    tasks.length === 1 ? tasks[0].id : "",
+  );
+
+  const [mode, setMode] = useState<"file" | "camera">(initialMode);
   const [file, setFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -27,9 +35,7 @@ export function UploadDocumentDialog({
   const upload = useTaskStore((state) => state.uploadDocument);
 
   const available = tasks.filter(
-    (task) =>
-      !["COMPLETED", "CANCELLED"].includes(task.status) &&
-      task.requirement !== "LIVE_PHOTO",
+    (task) => !["NEW", "COMPLETED", "CANCELLED"].includes(task.status),
   );
 
   const selected = available.find((task) => task.id === taskId);
@@ -58,8 +64,8 @@ export function UploadDocumentDialog({
 
   return (
     <OfficeDialog
-      title="Hujjat yuklash"
-      description="Hujjat biriktiriladigan topshiriqni tanlang."
+      title={mode === "camera" || selected?.requirement === "LIVE_PHOTO" ? "Jonli suratga olish" : "Hujjat yuklash"}
+      description={tasks.length === 1 ? tasks[0].title : "Hujjat yoki surat biriktiriladigan topshiriqni tanlang."}
       onClose={() => {
         if (!loading) onClose();
       }}
@@ -101,10 +107,12 @@ export function UploadDocumentDialog({
           </label>
 
           <OfficeSelect
-            id="upload-task"
+            id="upload-task" disabled={loading}
             value={taskId}
             onChange={(event) => {
               setTaskId(event.target.value);
+              setFile(null);
+              if (event.target.value === "") setMode(initialMode);
               setError("");
             }}
             className="min-h-11 w-full rounded-lg border bg-card px-3 text-sm"
@@ -125,14 +133,101 @@ export function UploadDocumentDialog({
           )}
         </div>
 
-        <FileUploader
-          value={file}
-          disabled={loading}
-          onChange={(value) => {
-            setFile(value);
-            setError("");
-          }}
-        />
+        {(selected || available.length > 0) && (
+          <div className="space-y-4">
+            {selected?.requirement !== "LIVE_PHOTO" && (
+              <div className="grid grid-cols-2 gap-1 rounded-2xl bg-[#e9ede7] p-1.5">
+                {[
+                  {
+                    value: "file" as const,
+                    label: "Fayl tanlash",
+                    icon: FolderOpen,
+                  },
+                  {
+                    value: "camera" as const,
+                    label: "Kamera",
+                    icon: Camera,
+                  },
+                ].map((item) => {
+                  const Icon = item.icon;
+
+                  return (
+                    <button
+                      type="button"
+                      key={item.value}
+                      disabled={loading}
+                      aria-pressed={mode === item.value}
+                      onClick={() => {
+                        if (mode === item.value) return;
+
+                        setMode(item.value);
+                        setFile(null);
+                        setError("");
+                      }}
+                      className={`flex min-h-11 items-center justify-center gap-2 rounded-xl text-sm font-medium transition-all ${
+                        mode === item.value
+                          ? "bg-card text-primary shadow-sm"
+                          : "text-muted-foreground hover:text-primary"
+                      }`}
+                    >
+                      <Icon size={18} />
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {selected?.requirement === "LIVE_PHOTO" && (
+              <div className="flex items-center gap-3 rounded-2xl bg-[#f5ead3] p-4 text-sm text-[#805d25]">
+                <Camera size={20} className="shrink-0" />
+                Ushbu topshiriq uchun faqat jonli surat talab qilinadi.
+              </div>
+            )}
+
+            {!selected ? (
+              <div className="rounded-2xl border border-dashed border-[#bdcec4] bg-[#edf2ed] p-6 text-center">
+                <div className="mx-auto mb-3 flex size-14 items-center justify-center rounded-2xl bg-[#dce9df] text-primary">
+                  {mode === "camera" ? (
+                    <Camera size={26} />
+                  ) : (
+                    <FolderOpen size={26} />
+                  )}
+                </div>
+
+                <p className="text-sm font-semibold">
+                  {mode === "camera"
+                    ? "Suratga olish uchun topshiriqni tanlang"
+                    : "Fayl yuklash uchun topshiriqni tanlang"}
+                </p>
+
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Yuqoridagi ro'yxatdan kerakli topshiriqni tanlang.
+                </p>
+              </div>
+            ) : selected.requirement === "LIVE_PHOTO" || mode === "camera" ? (
+              <LiveCamera
+                key={selected.id}
+                taskId={selected.id}
+                taskNumber={selected.number}
+                disabled={loading}
+                onChange={(value) => {
+                  setFile(value);
+                  setError("");
+                }}
+              />
+            ) : (
+              <FileUploader
+                value={file}
+                disabled={loading}
+                onChange={(value) => {
+                  setFile(value);
+                  setError("");
+                }}
+              />
+            )}
+          </div>
+        )}
 
         {existing && (
           <div className="rounded-lg bg-[#f6ecd6] p-4 text-sm text-[#846122]">
@@ -158,3 +253,5 @@ export function UploadDocumentDialog({
     </OfficeDialog>
   );
 }
+
+

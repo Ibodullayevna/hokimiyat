@@ -1,3 +1,4 @@
+import { useSettingsStore } from "../../../features/settings/settings.store";
 import { useRef, useState } from "react";
 import { CloudUpload, X } from "lucide-react";
 import { FileIcon } from "./file-icon";
@@ -19,9 +20,18 @@ export function FileUploader({
   value,
   onChange,
   disabled = false,
-  maxSizeMB = 100,
+  maxSizeMB: customLimit,
 }: FileUploaderProps) {
   const input = useRef<HTMLInputElement>(null);
+
+  const configuredLimit = useSettingsStore(
+    (state) => state.settings.fileLimit,
+  );
+
+  const maxSizeMB = Math.min(
+    customLimit ?? configuredLimit,
+    configuredLimit,
+  );
 
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState("");
@@ -145,3 +155,4 @@ export function FileUploader({
     </div>
   );
 }
+

@@ -1,3 +1,4 @@
+import { ReviewDocumentViewer } from "../../shared/components/files/review-document-viewer";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -12,7 +13,6 @@ import {
   RotateCcw,
   CheckCheck,
   Inbox,
-  ExternalLink,
 } from "lucide-react";
 import { useSessionStore } from "../auth/session.store";
 import {
@@ -551,11 +551,7 @@ export function ApprovalsPage() {
                     <button
                       onClick={() => {
                         setPreview(document);
-                        setPreviewOpened(
-                          !document.url ||
-                            document.mimeType.startsWith("image/") ||
-                            document.mimeType === "application/pdf",
-                        );
+                        setPreviewOpened(!document.url && document.scanStatus === "SAFE");
                       }}
                       className="flex min-h-11 shrink-0 items-center gap-2 rounded-lg border px-3 text-sm text-primary hover:bg-accent"
                     >
@@ -699,7 +695,7 @@ export function ApprovalsPage() {
         <OfficeDialog
           title={preview.name}
           description={`${preview.uploadedBy} · ${formatDate(preview.uploadedAt)}`}
-          wide
+          extraWide
           onClose={() => setPreview(null)}
           footer={
             <>
@@ -711,7 +707,7 @@ export function ApprovalsPage() {
               </button>
 
               <button
-                disabled={!previewOpened}
+                disabled={!previewOpened || preview.scanStatus !== "SAFE"}
                 onClick={() => {
                   store.markDocumentViewed(task.id, preview.id, user);
 
@@ -726,36 +722,11 @@ export function ApprovalsPage() {
           }
         >
           {preview.url ? (
-            <>
-              {preview.mimeType.startsWith("image/") ? (
-                <img
-                  src={preview.url}
-                  alt={preview.name}
-                  className="mx-auto max-h-[480px] rounded-xl object-contain"
-                />
-              ) : preview.mimeType === "application/pdf" ? (
-                <iframe
-                  src={preview.url}
-                  title={preview.name}
-                  className="h-[480px] w-full rounded-lg border"
-                />
-              ) : (
-                <div className="rounded-xl bg-muted p-8 text-center">
-                  <FileText size={42} className="mx-auto mb-4 text-primary" />
-
-                  <a
-                    href={preview.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => setPreviewOpened(true)}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 text-white"
-                  >
-                    Faylni ochish
-                    <ExternalLink size={16} />
-                  </a>
-                </div>
-              )}
-            </>
+            <ReviewDocumentViewer
+              key={`${preview.id}-${preview.version}`}
+              file={preview}
+              onReady={setPreviewOpened}
+            />
           ) : (
             <div className="rounded-xl border bg-background p-6">
               <p className="mb-4 text-xs font-medium text-gold-foreground">
@@ -796,3 +767,4 @@ export function ApprovalsPage() {
     </section>
   );
 }
+

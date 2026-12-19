@@ -1,3 +1,4 @@
+import { getCameraCapture } from "../../shared/lib/camera-capture";
 import { getCurrentDelay } from "./task.metrics";
 import { create } from "zustand";
 import { demoTasks, directions } from "../../mocks/data";
@@ -503,6 +504,11 @@ export const useTaskStore = create<TaskState>((set, get) => {
     },
 
     async uploadDocument(taskId, user, file) {
+      const capture = getCameraCapture(file);
+
+      if (capture && capture.taskId !== taskId) {
+        throw new Error("Surat boshqa topshiriqqa tegishli.");
+      }
       if (!hasPermission(user.role, PERMISSIONS.SUBMIT_REPORT)) {
         throw new Error("Hujjat yuklashga ruxsat yo'q.");
       }
@@ -531,7 +537,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
           throw new Error("Bu holatda hujjat yuklab bo'lmaydi.");
         }
 
-        if (task.requirement === "LIVE_PHOTO") {
+        if (task.requirement === "LIVE_PHOTO" && !capture) {
           throw new Error("Ushbu topshiriqqa faqat jonli kamera fotosi qabul qilinadi.");
         }
 
@@ -557,6 +563,10 @@ export const useTaskStore = create<TaskState>((set, get) => {
           scanStatus: "SAFE",
           viewedBy: [],
           url: URL.createObjectURL(file),
+          originalFile: capture?.original,
+          capturedAt: capture?.capturedAt,
+          captureLocation: capture?.location,
+          livePhoto: Boolean(capture),
         };
 
         const requiresResign = currentSignatures(task).length > 0;
@@ -826,6 +836,7 @@ export const useTaskStore = create<TaskState>((set, get) => {
     },
   };
 });
+
 
 
 
