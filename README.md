@@ -809,11 +809,9 @@ Quyidagi endpointlar integratsiya uchun namunaviy tuzilma sifatida keltirilgan. 
 Frontend uchun namunaviy `.env` konfiguratsiyasi.
 
 ```env
-VITE_DEMO_MODE=true
-VITE_API_BASE_URL=http://localhost:8000/api/v1
+VITE_API_URL=/api/v1                      # build vaqtida, standart /api/v1
+VITE_PROXY_TARGET=http://127.0.0.1:8000   # faqat npm run dev / preview uchun
 ```
-
-`VITE_API_BASE_URL` haqiqiy API integratsiyasi vaqtida HTTP klientga ulanishi kerak.
 
 > [!WARNING]
 > `VITE_` prefiksi bilan boshlangan o‘zgaruvchilar brauzerga yuborilishi mumkin. Maxfiy kalitlar, bot tokenlari va ma’lumotlar bazasi parollari frontend konfiguratsiyasida saqlanmasligi kerak.
