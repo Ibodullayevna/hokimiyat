@@ -28,3 +28,27 @@ dist-ssr
 *.backup
 *.*-backup
 .office-backup-*
+
+# Local development
+.env
+.env.*
+!.env.example
+
+# Temporary files
+*.bak
+*.backup
+*.old
+*.tmp
+*.orig
+*-backup
+*.tsx.*-backup
+*.ts.*-backup
+
+# IDE
+.idea/
+.vs/
+
+# Build artifacts
+dist/
+coverage/
+*.tsbuildinfo
