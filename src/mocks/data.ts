@@ -20,7 +20,7 @@ export const demoUsers: Record<Role, User> = {
   },
   FINAL_SIGNER: {
     id: "final-1",
-    fullName: "Yakuniy imzochi",
+    fullName: "Davlat aka",
     role: "FINAL_SIGNER",
     position: "Tashkiliy ishlar bo'yicha o'rinbosar",
     active: true,

@@ -1,12 +1,7 @@
+import { ExecutionOverview } from "../../shared/components/data-display/execution-overview";
 import { useState } from "react";
 
-import {
-  ClipboardList,
-  CircleCheck,
-  TriangleAlert,
-  PenLine,
-  ChartNoAxesCombined,
-} from "lucide-react";
+
 
 import { directions } from "../../mocks/data";
 import { useSessionStore } from "../auth/session.store";
@@ -17,7 +12,6 @@ import { executors, mahallas } from "../tasks/task.constants";
 import { TASK_STATUS_LABELS } from "../../shared/types/domain";
 
 import { PageHeader } from "../../shared/components/layout/page-header";
-import { MetricCard } from "../../shared/components/data-display/metric-card";
 import { ProgressBar } from "../../shared/components/data-display/progress-bar";
 import { OfficeSelect } from "../../shared/components/forms/office-select";
 import { ExportButtons } from "../../shared/components/files/export-buttons";
@@ -222,42 +216,7 @@ export function AnalyticsPage() {
         <FilterReset onClick={reset} />
       </div>
 
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-5">
-        <MetricCard
-          label="Jami topshiriqlar"
-          value={metrics.total}
-          icon={ClipboardList}
-          color="blue"
-        />
-
-        <MetricCard
-          label="Bajarilgan"
-          value={metrics.completed}
-          icon={CircleCheck}
-          color="green"
-        />
-
-        <MetricCard
-          label="Imzo jarayonida"
-          value={metrics.signing}
-          icon={PenLine}
-          color="purple"
-        />
-
-        <MetricCard
-          label="Kechikkan"
-          value={metrics.overdue}
-          icon={TriangleAlert}
-          color="red"
-        />
-
-        <MetricCard
-          label="Bajarilish darajasi"
-          value={metrics.total ? `${metrics.completionRate}%` : "—"}
-          icon={ChartNoAxesCombined}
-          color="gold"
-        />
-      </div>
+      <ExecutionOverview metrics={metrics} />
 
       <div className="grid gap-4 xl:grid-cols-[1.8fr_1fr]">
         <WeeklyChart tasks={scoped} endDate={to || undefined} />
@@ -416,3 +375,4 @@ export function AnalyticsPage() {
     </section>
   );
 }
+

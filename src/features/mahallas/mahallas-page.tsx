@@ -1,3 +1,6 @@
+import { DistributionPanel } from "../../shared/components/data-display/distribution-panel";
+import { AdminMahallasPage } from "./admin-mahallas-page";
+import { useAdministrationStore } from "../administration/stores/administration.store";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -7,14 +10,12 @@ import {
   CircleCheck,
   TriangleAlert,
   Building2,
-  Clock3,
 } from "lucide-react";
 
 import { useSessionStore } from "../auth/session.store";
 import { useTaskStore, canViewTask } from "../tasks/task.store";
 
 import {
-  mahallas,
   formatDate,
 } from "../tasks/task.constants";
 
@@ -59,6 +60,17 @@ const statusConfig = {
 } as const;
 
 export function MahallasPage() {
+  const sessionUser = useSessionStore((state) => state.user);
+
+  if (sessionUser?.role === "ADMIN") {
+    return <AdminMahallasPage />;
+  }
+
+  return <MahallasMonitoringPage />;
+}
+
+function MahallasMonitoringPage() {
+  const mahallas = useAdministrationStore((state) => state.mahallas);
   const user = useSessionStore((state) => state.user);
   const tasks = useTaskStore((state) => state.tasks);
 
@@ -164,39 +176,49 @@ export function MahallasPage() {
       />
 
       {!admin && (
-        <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-          <MetricCard
-            label="Jami mahallalar"
-            value={rows.length}
-            icon={Building2}
-            color="blue"
-            onClick={() => setFilter("")}
-          />
-
-          <MetricCard
-            label="Yaxshi holatda"
-            value={rows.filter((item) => item.status === "good").length}
-            icon={CircleCheck}
-            color="green"
-            onClick={() => setFilter("good")}
-          />
-
-          <MetricCard
-            label="Nazoratda"
-            value={rows.filter((item) => item.status === "warning").length}
-            icon={Clock3}
-            color="gold"
-            onClick={() => setFilter("warning")}
-          />
-
-          <MetricCard
-            label="Muammoli"
-            value={rows.filter((item) => item.status === "danger").length}
-            icon={TriangleAlert}
-            color="red"
-            onClick={() => setFilter("danger")}
-          />
-        </div>
+        <DistributionPanel
+          title="Mahallalar holati"
+          selected={filter}
+          onSelect={setFilter}
+          items={[
+            {
+              key: "good",
+              label: "Yaxshi",
+              value: rows.filter(
+                (item) => item.status === "good",
+              ).length,
+              color: "#438c70",
+              background: "#e3f1e8",
+            },
+            {
+              key: "warning",
+              label: "Nazoratda",
+              value: rows.filter(
+                (item) => item.status === "warning",
+              ).length,
+              color: "#cfab64",
+              background: "#f6ecd6",
+            },
+            {
+              key: "danger",
+              label: "Muammoli",
+              value: rows.filter(
+                (item) => item.status === "danger",
+              ).length,
+              color: "#c97270",
+              background: "#f9e7e6",
+            },
+            {
+              key: "empty",
+              label: "Topshiriqsiz",
+              value: rows.filter(
+                (item) => item.status === "empty",
+              ).length,
+              color: "#a5b2ab",
+              background: "#e9eeea",
+            },
+          ]}
+        />
       )}
 
       <div className="flex flex-wrap items-center gap-3 rounded-[20px] border bg-card p-4">
@@ -448,3 +470,6 @@ export function MahallasPage() {
     </section>
   );
 }
+
+
+
