@@ -53,10 +53,19 @@ class Command(BaseCommand):
         }
         mahallas = [Mahalla.objects.get_or_create(name=name)[0] for name in MAHALLAS]
 
+        phones = iter(range(1, 100))
+
         def make(username, full_name, role, position, direction=None, mahalla=None):
             user, created = User.objects.get_or_create(
                 username=username,
-                defaults=dict(full_name=full_name, role=role, position=position, direction=direction, mahalla=mahalla),
+                defaults=dict(
+                    full_name=full_name,
+                    role=role,
+                    position=position,
+                    direction=direction,
+                    mahalla=mahalla,
+                    phone=f"+9989000000{next(phones):02d}",
+                ),
             )
             if created:
                 user.set_password(password)
@@ -107,4 +116,7 @@ class Command(BaseCommand):
                 )
 
         self.stdout.write(self.style.SUCCESS("Demo ma'lumotlar yaratildi."))
-        self.stdout.write("Foydalanuvchilar: admin, hokim, final, deputy1..6, executor1..6 — parol: " + password)
+        self.stdout.write("Telefonlar (SMS kod bilan kirish uchun):")
+        for user in User.objects.exclude(phone="").order_by("phone"):
+            self.stdout.write(f"  {user.phone}  {user.username:<10} {user.get_role_display()}")
+        self.stdout.write(f"Parol (faqat AUTH_PASSWORD_LOGIN_ENABLED=true bo'lsa): {password}")

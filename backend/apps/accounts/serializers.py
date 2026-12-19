@@ -1,4 +1,5 @@
 from django.contrib.auth import password_validation
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
@@ -6,12 +7,32 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from apps.core.permissions import Role, permissions_for
 
 from .models import Delegation, RegistrationRequest, User
+from .phone import normalize_phone
+
+
+class PhoneField(serializers.CharField):
+    """Accepts any common Uzbek format and returns ``+998XXXXXXXXX``."""
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault("max_length", 32)
+        kwargs.setdefault("help_text", "Masalan: +998901234567")
+        super().__init__(**kwargs)
+
+    def to_internal_value(self, data):
+        value = super().to_internal_value(data)
+        if not value:
+            return value
+        try:
+            return normalize_phone(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
 
 
 class UserSerializer(serializers.ModelSerializer):
     direction_name = serializers.CharField(source="direction.name", read_only=True, default=None)
     mahalla_name = serializers.CharField(source="mahalla.name", read_only=True, default=None)
     active = serializers.BooleanField(source="is_active", required=False)
+    phone = PhoneField(required=False, allow_blank=True)
 
     class Meta:
         model = User
@@ -38,6 +59,9 @@ class UserSerializer(serializers.ModelSerializer):
         direction = attrs.get("direction", getattr(self.instance, "direction", None))
         if role == Role.DEPUTY and direction is None:
             raise serializers.ValidationError({"direction": "O'rinbosar uchun yo'nalish majburiy."})
+        phone = attrs.get("phone")
+        if phone and User.objects.filter(phone=phone).exclude(pk=getattr(self.instance, "pk", None)).exists():
+            raise serializers.ValidationError({"phone": "Bu telefon raqami boshqa xodimga biriktirilgan."})
         return attrs
 
 
@@ -97,7 +121,7 @@ class MeSerializer(UserSerializer):
 class MeUpdateSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ["full_name", "phone"]
+        fields = ["full_name"]
 
 
 class SetPasswordSerializer(serializers.Serializer):
@@ -204,6 +228,7 @@ class DelegationSerializer(serializers.ModelSerializer):
 
 
 class RegistrationRequestSerializer(serializers.ModelSerializer):
+    phone = PhoneField()
     employee_name = serializers.CharField(source="employee.full_name", read_only=True, default=None)
 
     class Meta:
@@ -224,3 +249,28 @@ class RegistrationRequestSerializer(serializers.ModelSerializer):
 
 class RegistrationApproveSerializer(serializers.Serializer):
     employee = serializers.PrimaryKeyRelatedField(queryset=User.objects.filter(is_active=True))
+
+
+class OtpRequestSerializer(serializers.Serializer):
+    phone = PhoneField()
+
+
+class OtpRequestResponseSerializer(serializers.Serializer):
+    detail = serializers.CharField()
+    phone = serializers.CharField(help_text="Niqoblangan raqam")
+    expires_in = serializers.IntegerField(help_text="Kod amal qilish muddati (soniya)")
+    resend_in = serializers.IntegerField(help_text="Qayta so'rashgacha kutish (soniya)")
+
+
+class OtpVerifySerializer(serializers.Serializer):
+    phone = PhoneField()
+    code = serializers.RegexField(r"^\d{4,8}$", help_text="SMS orqali kelgan kod")
+
+
+class TelegramLoginSerializer(serializers.Serializer):
+    init_data = serializers.CharField(help_text="Telegram.WebApp.initData qatori (o'zgartirilmagan holda)")
+
+
+class TelegramLinkSerializer(serializers.Serializer):
+    telegram_id = serializers.RegexField(r"^\d{1,20}$")
+    phone = PhoneField()

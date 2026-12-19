@@ -9,6 +9,8 @@ from django.utils import timezone
 from apps.core.models import TimeStampedModel
 from apps.core.permissions import Role
 
+from .phone import normalize_phone
+
 
 class User(AbstractUser):
     """Hokimiyat employee. ``is_active`` doubles as the employee's active flag."""
@@ -42,6 +44,9 @@ class User(AbstractUser):
         ordering = ["full_name"]
         verbose_name = "Xodim"
         verbose_name_plural = "Xodimlar"
+        constraints = [
+            models.UniqueConstraint(fields=["phone"], condition=~Q(phone=""), name="unique_user_phone"),
+        ]
 
     def __str__(self):
         return self.full_name or self.username
@@ -51,6 +56,8 @@ class User(AbstractUser):
             self.full_name = " ".join(filter(None, [self.first_name, self.last_name])) or self.username
         if self.telegram_id == "":
             self.telegram_id = None
+        if self.phone:
+            self.phone = normalize_phone(self.phone)
         super().save(*args, **kwargs)
 
 
@@ -117,3 +124,27 @@ class RegistrationRequest(TimeStampedModel):
 
     def __str__(self):
         return f"{self.full_name} ({self.telegram_id})"
+
+
+class OtpCode(models.Model):
+    """One-time SMS login code. Only a keyed hash of the code is stored."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    phone = models.CharField(max_length=16, db_index=True)
+    code_hash = models.CharField(max_length=64)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.CASCADE, related_name="+"
+    )
+    attempts = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "SMS kod"
+        verbose_name_plural = "SMS kodlar"
+
+    def __str__(self):
+        return f"{self.phone} ({self.created_at:%Y-%m-%d %H:%M})"

@@ -22,8 +22,9 @@ python manage.py runserver
 > `.env` fayli avtomatik o'qilmaydi — o'zgaruvchilarni shell orqali export qiling yoki
 > docker `--env-file .env` dan foydalaning. `DATABASE_URL` berilmasa SQLite ishlatiladi.
 
-`seed_demo` foydalanuvchilari: `admin`, `hokim`, `final`, `deputy1..6`, `executor1..6`,
-parol — `Hokimiyat2026!` (`--password` bilan o'zgartirish mumkin). Faqat lokal muhit uchun.
+`seed_demo` har bir demo xodimga `+99890000000X` telefon raqamini beradi va ro'yxatini chiqaradi.
+DEBUG rejimida SMS kod server logiga yoziladi, shuning uchun Swagger'da `otp/request` → logdagi kod →
+`otp/verify` orqali kirish mumkin. Faqat lokal muhit uchun.
 
 Docker:
 
@@ -41,25 +42,64 @@ docker run --env-file backend/.env -p 8000:8000 hokimiyat-api
 | `/api/schema/` | OpenAPI 3 sxema (YAML) |
 | `/admin/` | Django admin |
 
-Swagger'da **Authorize** tugmasini bosib `access` tokenni kiriting.
+Swagger'da avval `auth/otp/verify/` orqali token oling, so'ng **Authorize** tugmasini bosib `access` tokenni kiriting.
 
 ## Avtorizatsiya (JWT)
 
-```http
-POST /api/v1/auth/login/        {"username": "...", "password": "..."}
-→ {"access": "...", "refresh": "...", "user": {..., "permissions": [...], "acting_for": [...]}}
+Ikki xil kirish usuli bor, ikkalasi ham oxirida bir xil JWT (`access` + `refresh`) qaytaradi.
 
-Authorization: Bearer <access>
+### 1. Veb (brauzer): telefon raqam + SMS kod (Eskiz)
+
+```http
+POST /api/v1/auth/otp/request/   {"phone": "+998901234567"}
+→ {"detail": "...", "phone": "+998 90 *** ** 67", "expires_in": 120, "resend_in": 60}
+
+POST /api/v1/auth/otp/verify/    {"phone": "+998901234567", "code": "123456"}
+→ {"access": "...", "refresh": "...", "user": {..., "permissions": [...]}}
 ```
+
+- Kod faqat raqam tizimdagi **faol xodimga** tegishli bo'lsa yuboriladi. Javob har doim bir xil —
+  qaysi raqamlar ro'yxatda borligini bilib bo'lmaydi.
+- Kod 6 xonali, 120 soniya amal qiladi, bazada faqat HMAC xeshi saqlanadi, bir marta ishlatiladi.
+- 5 ta noto'g'ri urinishdan keyin kod bekor bo'ladi; qayta so'rash 60 soniyadan keyin, soatiga 5 tagacha.
+- Raqam istalgan formatda qabul qilinadi (`90 123 45 67`, `998901234567`) va `+998XXXXXXXXX` ga keltiriladi.
+  Xodimlarning telefon raqami takrorlanmas.
+- `SMS_BACKEND=console` (DEBUG'da standart) — kod SMS o'rniga server logiga yoziladi.
+  `SMS_BACKEND=eskiz` — `ESKIZ_EMAIL`, `ESKIZ_PASSWORD`, `ESKIZ_FROM` kerak. Eskiz faqat tasdiqlangan
+  shablon matnlarini yuboradi, shuning uchun `OTP_MESSAGE_TEMPLATE` Eskiz kabinetidagi shablon bilan bir xil bo'lsin.
+
+### 2. Telegram bot ichidagi Mini App (WebApp): initData
+
+```http
+POST /api/v1/auth/telegram/      {"init_data": "<Telegram.WebApp.initData>"}
+→ {"access": "...", "refresh": "...", "user": {...}}
+```
+
+- `initData` imzosi `TELEGRAM_BOT_TOKEN` bilan tekshiriladi (HMAC-SHA256, `WebAppData` kaliti) va
+  `auth_date` `TELEGRAM_INIT_DATA_MAX_AGE` soniyadan eski bo'lmasligi kerak.
+- Telegram ID ga bog'langan xodim profili ochiladi. Bog'lanmagan bo'lsa — `403`, `code: "telegram_not_linked"`.
+- Bog'lash: bot foydalanuvchidan `request_contact` tugmasi bilan raqam oladi va **faqat**
+  `contact.user_id == message.from.id` bo'lsa (o'z raqami) quyidagini chaqiradi:
+
+```http
+POST /api/v1/auth/telegram/link/   X-Bot-Secret: <TELEGRAM_BOT_SECRET>
+{"telegram_id": "123456789", "phone": "+998901234567"}
+```
+
+  Shu raqamli faol xodim topilsa, uning profiliga Telegram ID yoziladi va keyingi Mini App kirishlari ishlaydi.
+
+### Boshqa auth endpointlari
 
 | Endpoint | Tavsif |
 | --- | --- |
-| `POST /api/v1/auth/login/` | Login, access + refresh token va profil |
 | `POST /api/v1/auth/refresh/` | Access tokenni yangilash (refresh rotatsiya qilinadi) |
 | `POST /api/v1/auth/verify/` | Tokenni tekshirish |
 | `POST /api/v1/auth/logout/` | Refresh tokenni bekor qilish (blacklist) |
 | `GET/PATCH /api/v1/auth/me/` | Joriy foydalanuvchi, ruxsatlar, vakolatlar |
-| `POST /api/v1/auth/change-password/` | Parolni o'zgartirish |
+| `POST /api/v1/auth/login/` | Login + parol — **standart o'chirilgan**, faqat `AUTH_PASSWORD_LOGIN_ENABLED=true` bo'lsa |
+| `POST /api/v1/auth/change-password/` | Parolni o'zgartirish (parol bilan kirish yoqilgan bo'lsa) |
+
+Har bir so'rovda: `Authorization: Bearer <access>`.
 
 ## Asosiy endpointlar (`/api/v1/`)
 
@@ -101,6 +141,7 @@ istalgan ochiq holat ──cancel──▶ CANCELLED
 
 Bot so'rovlari JWT o'rniga `X-Bot-Secret: <TELEGRAM_BOT_SECRET>` sarlavhasi bilan yuboriladi:
 
+- `POST /api/v1/auth/telegram/link/` — `telegram_id`, `phone` (Telegram hisobini xodimga bog'lash)
 - `POST /api/v1/registration-requests/` — `telegram_id`, `full_name`, `phone`
 - `POST /api/v1/inbox/receive/` — multipart: `file`, `sender_name`, `sender_telegram_id`, `group_telegram_id` yoki `direction`
 
