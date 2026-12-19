@@ -406,3 +406,103 @@
   }
 }
 
+
+/* Export menu */
+
+.office-export-menu {
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin);
+}
+
+.office-export-menu[data-state="open"] {
+  animation: exportMenuOpen 180ms cubic-bezier(.2,.75,.25,1);
+}
+
+.office-export-menu[data-state="closed"] {
+  animation: exportMenuClose 130ms ease-in;
+}
+
+@keyframes exportMenuOpen {
+  from {
+    opacity: 0;
+    transform: translateY(-5px) scale(.97);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes exportMenuClose {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(.97);
+  }
+}
+
+
+/* Responsive accessibility */
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+button,
+a,
+input,
+textarea,
+select {
+  touch-action: manipulation;
+}
+
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]) {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+@media (max-width: 1279px) and (pointer: coarse) {
+  button:not([role="switch"]):not([role="checkbox"]),
+  a[role="button"],
+  [role="combobox"] {
+    min-height: 44px;
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+  select {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 767px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+
+  .task-dialog {
+    max-width: calc(100vw - 20px) !important;
+    max-height: calc(100dvh - 24px);
+    border-radius: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
