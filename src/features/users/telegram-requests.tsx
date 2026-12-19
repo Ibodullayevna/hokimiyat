@@ -30,7 +30,7 @@ export function TelegramRequests() {
     ? employees.find((employee) => employee.phone === selected.phone)
     : undefined;
 
-  function confirm() {
+  async function confirm() {
     if (!selected) return;
 
     try {
@@ -39,9 +39,9 @@ export function TelegramRequests() {
           throw new Error("Telefon raqami mos kelmadi.");
         }
 
-        approve(selected.id, matched.id);
+        await approve(selected.id, matched.id);
       } else {
-        reject(selected.id);
+        await reject(selected.id);
       }
 
       setSelected(null);

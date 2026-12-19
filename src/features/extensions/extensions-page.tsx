@@ -113,7 +113,7 @@ export function ExtensionsPage() {
     setAction(type);
   }
 
-  function submit() {
+  async function submit() {
     if (!user || !action) return;
 
     try {
@@ -122,7 +122,7 @@ export function ExtensionsPage() {
           throw new Error("Topshiriq va yangi muddatni tanlang.");
         }
 
-        createRequest(
+        await createRequest(
           taskId,
           user,
           new Date(`${date}:00+05:00`).toISOString(),
@@ -132,11 +132,11 @@ export function ExtensionsPage() {
         setMessage("So'rov muvaffaqiyatli yuborildi.");
       } else if (selected) {
         if (action === "opinion") {
-          addOpinion(selected.id, user, reason);
+          await addOpinion(selected.id, user, reason);
 
           setMessage("Fikringiz yakuniy imzolovchiga yuborildi.");
         } else {
-          decide(selected.id, user, action === "approve", reason);
+          await decide(selected.id, user, action === "approve", reason);
 
           setMessage(
             action === "approve"

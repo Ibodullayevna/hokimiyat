@@ -27,7 +27,7 @@ import {
   requirementLabels,
   executors,
 } from "../tasks/task.constants";
-import { directions } from "../../mocks/data";
+import { directions } from "../../shared/api/reference";
 import { OfficeDialog } from "../../shared/components/overlays/office-dialog";
 import type { Task, TaskDocument } from "../../shared/types/domain";
 
@@ -63,6 +63,7 @@ export function ApprovalsPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   const [action, setAction] = useState<"sign" | "return" | "bulk" | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
@@ -122,12 +123,13 @@ export function ApprovalsPage() {
     setReason("");
   }
 
-  function confirmAction() {
-    if (!user) return;
+  async function confirmAction() {
+    if (!user || busy) return;
 
+    setBusy(true);
     try {
       if (action === "bulk") {
-        store.bulkSignTasks(
+        await store.bulkSignTasks(
           selectedTasks.map((item) => item.id),
           user,
         );
@@ -137,13 +139,13 @@ export function ApprovalsPage() {
       }
 
       if (action === "sign" && task) {
-        store.signTask(task.id, user);
+        await store.signTask(task.id, user);
 
         setNotice(`${task.number} muvaffaqiyatli imzolandi.`);
       }
 
       if (action === "return" && task) {
-        store.returnTask(task.id, user, reason);
+        await store.returnTask(task.id, user, reason);
 
         setNotice(`${task.number} ijrochiga qaytarildi.`);
       }
@@ -154,6 +156,8 @@ export function ApprovalsPage() {
       setError(
         exception instanceof Error ? exception.message : "Amal bajarilmadi.",
       );
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -641,7 +645,7 @@ export function ApprovalsPage() {
 
               <button
                 onClick={confirmAction}
-                disabled={action === "return" && !reason.trim()}
+                disabled={busy || (action === "return" && !reason.trim())}
                 className="min-h-11 rounded-lg bg-primary px-5 font-medium text-primary-foreground"
               >
                 Tasdiqlash
@@ -709,7 +713,7 @@ export function ApprovalsPage() {
               <button
                 disabled={!previewOpened || preview.scanStatus !== "SAFE"}
                 onClick={() => {
-                  store.markDocumentViewed(task.id, preview.id, user);
+                  void store.markDocumentViewed(task.id, preview.id, user);
 
                   setPreview(null);
                 }}

@@ -1,6 +1,5 @@
 import "../../shared/styles/layout.css";
 import { OfficeTooltip } from "../../shared/components/overlays/office-tooltip";
-import { OfficeSelect } from "../../shared/components/forms/office-select";
 import { useEffect, useRef, useState } from "react";
 import {
   Building2,
@@ -34,7 +33,6 @@ import {
 } from "react-router-dom";
 
 import {
-  demoEnabled,
   useSessionStore,
 } from "../../features/auth/session.store";
 import { useTaskStore, canViewTask } from "../../features/tasks/task.store";
@@ -158,7 +156,6 @@ function getCollapsedPreference() {
 export function MainLayout() {
   const user = useSessionStore((state) => state.user);
   const signOut = useSessionStore((state) => state.signOut);
-  const switchRole = useSessionStore((state) => state.switchRole);
 
   const tasks = useTaskStore((state) => state.tasks);
 
@@ -473,11 +470,6 @@ export function MainLayout() {
 
           {/* Account menu */}
           <div className="flex shrink-0 items-center gap-3">
-            {demoEnabled && (
-              <span className="hidden rounded-full bg-gold-soft px-3 py-1.5 text-[11px] font-medium text-gold-foreground sm:inline">
-                Demo rejimi
-              </span>
-            )}
 
             <div ref={profileRef} className="relative">
               <button
@@ -519,34 +511,6 @@ export function MainLayout() {
                     </p>
                   </div>
 
-                  {demoEnabled && (
-                    <div className="border-b p-4">
-                      <label
-                        htmlFor="profile-demo-role"
-                        className="mb-2 block text-xs font-medium text-muted-foreground"
-                      >
-                        Demo foydalanuvchi roli
-                      </label>
-
-                      <OfficeSelect
-                        id="profile-demo-role"
-                        value={user.role}
-                        onChange={(event) => {
-                          switchRole(event.target.value as Role);
-                          setProfileOpen(false);
-                          setMobileOpen(false);
-                          navigate("/");
-                        }}
-                        className="min-h-11 w-full rounded-xl border bg-card px-3 text-sm"
-                      >
-                        {Object.values(ROLES).map((role) => (
-                          <option key={role} value={role}>
-                            {ROLE_LABELS[role]}
-                          </option>
-                        ))}
-                      </OfficeSelect>
-                    </div>
-                  )}
 
                   <div className="p-2">
                     <button

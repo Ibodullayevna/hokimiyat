@@ -302,7 +302,11 @@ export function UsersPage() {
 
                     {admin && !item.revokedAt && item.end >= today && (
                       <button
-                        onClick={() => revoke(item.id)}
+                        onClick={() => {
+                          revoke(item.id).catch((error: unknown) =>
+                            window.alert(error instanceof Error ? error.message : "Xatolik."),
+                          );
+                        }}
                         className="min-h-11 rounded-lg border px-4 text-sm text-destructive hover:bg-[#f9e7e6]"
                       >
                         Bekor qilish

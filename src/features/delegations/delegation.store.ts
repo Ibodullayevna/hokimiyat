@@ -1,4 +1,7 @@
 import { create } from "zustand";
+
+import { api, fetchAll, toApiError } from "../../shared/api/client";
+import { dayToIso, isoToDay } from "../../shared/api/mappers";
 import { useSessionStore } from "../auth/session.store";
 import { useAdministrationStore } from "../administration/stores/administration.store";
 
@@ -6,7 +9,9 @@ export interface Delegation {
   id: string;
   ownerId: string;
   substituteId: string;
+  /** Tashkent calendar day, YYYY-MM-DD */
   start: string;
+  /** Tashkent calendar day, YYYY-MM-DD (inclusive) */
   end: string;
   reason: string;
   createdAt: string;
@@ -14,110 +19,106 @@ export interface Delegation {
   revokedAt?: string;
 }
 
+interface ApiDelegation {
+  id: string;
+  owner: string;
+  substitute: string;
+  start: string;
+  end: string;
+  reason: string;
+  created_by_name: string | null;
+  created_at: string;
+  revoked_at: string | null;
+}
+
+const mapDelegation = (item: ApiDelegation): Delegation => ({
+  id: item.id,
+  ownerId: item.owner,
+  substituteId: item.substitute,
+  start: isoToDay(item.start),
+  end: isoToDay(item.end),
+  reason: item.reason,
+  createdAt: item.created_at,
+  createdBy: item.created_by_name ?? "",
+  revokedAt: item.revoked_at ?? undefined,
+});
+
 interface DelegationState {
   items: Delegation[];
 
-  createDelegation: (
-    data: Pick<
-      Delegation,
-      "ownerId" | "substituteId" | "start" | "end" | "reason"
-    >,
-  ) => void;
+  load: () => Promise<void>;
+  reset: () => void;
 
-  revoke: (id: string) => void;
+  createDelegation: (
+    data: Pick<Delegation, "ownerId" | "substituteId" | "start" | "end" | "reason">,
+  ) => Promise<void>;
+
+  revoke: (id: string) => Promise<void>;
 }
 
-export const useDelegationStore = create<DelegationState>(
-  (set, get) => ({
-    items: [],
+function requireAdmin() {
+  if (useSessionStore.getState().user?.role !== "ADMIN") {
+    throw new Error("Ruxsat mavjud emas.");
+  }
+}
 
-    createDelegation(data) {
-      const user = useSessionStore.getState().user;
+export const useDelegationStore = create<DelegationState>((set) => ({
+  items: [],
 
-      if (user?.role !== "ADMIN") {
-        throw new Error("Ruxsat mavjud emas.");
-      }
+  async load() {
+    const rows = await fetchAll<ApiDelegation>("/delegations/");
+    set({ items: rows.map(mapDelegation) });
+  },
 
-      const employees =
-        useAdministrationStore.getState().employees;
+  reset() {
+    set({ items: [] });
+  },
 
-      const owner = employees.find(
-        (item) => item.id === data.ownerId,
-      );
+  async createDelegation(data) {
+    requireAdmin();
 
-      const substitute = employees.find(
-        (item) => item.id === data.substituteId,
-      );
+    const employees = useAdministrationStore.getState().employees;
+    const owner = employees.find((item) => item.id === data.ownerId);
+    const substitute = employees.find((item) => item.id === data.substituteId);
 
-      if (
-        !owner ||
-        !substitute ||
-        !owner.active ||
-        !substitute.active ||
-        owner.id === substitute.id
-      ) {
-        throw new Error("Xodimlarni to'g'ri tanlang.");
-      }
+    if (!owner || !substitute || owner.id === substitute.id) {
+      throw new Error("Xodimlarni to'g'ri tanlang.");
+    }
+    if (
+      !["DEPUTY", "FINAL_SIGNER"].includes(owner.role) ||
+      !["DEPUTY", "FINAL_SIGNER"].includes(substitute.role)
+    ) {
+      throw new Error("Imzolash vakolatiga ega xodimni tanlang.");
+    }
+    if (!data.start || !data.end || data.start > data.end) {
+      throw new Error("Vakolat muddatini tekshiring.");
+    }
+    if (!data.reason.trim()) {
+      throw new Error("Vakolat berish sababini kiriting.");
+    }
 
-      if (
-        !["DEPUTY", "FINAL_SIGNER"].includes(owner.role) ||
-        !["DEPUTY", "FINAL_SIGNER"].includes(substitute.role)
-      ) {
-        throw new Error("Imzolash vakolatiga ega xodimni tanlang.");
-      }
+    try {
+      const { data: saved } = await api.post<ApiDelegation>("/delegations/", {
+        owner: data.ownerId,
+        substitute: data.substituteId,
+        start: dayToIso(data.start),
+        end: dayToIso(data.end, true),
+        reason: data.reason.trim(),
+      });
+      set((state) => ({ items: [mapDelegation(saved), ...state.items] }));
+    } catch (error) {
+      throw toApiError(error);
+    }
+  },
 
-      if (
-        !data.start ||
-        !data.end ||
-        data.start > data.end
-      ) {
-        throw new Error("Vakolat muddatini tekshiring.");
-      }
-
-      if (!data.reason.trim()) {
-        throw new Error("Vakolat berish sababini kiriting.");
-      }
-
-      const conflict = get().items.some(
-        (item) =>
-          !item.revokedAt &&
-          item.ownerId === data.ownerId &&
-          item.start <= data.end &&
-          item.end >= data.start,
-      );
-
-      if (conflict) {
-        throw new Error("Bu davr uchun vakolat avval berilgan.");
-      }
-
-      set((state) => ({
-        items: [
-          {
-            ...data,
-            id: crypto.randomUUID(),
-            createdAt: new Date().toISOString(),
-            createdBy: user.fullName,
-          },
-          ...state.items,
-        ],
-      }));
-    },
-
-    revoke(id) {
-      if (useSessionStore.getState().user?.role !== "ADMIN") {
-        throw new Error("Ruxsat mavjud emas.");
-      }
-
-      set((state) => ({
-        items: state.items.map((item) =>
-          item.id === id && !item.revokedAt
-            ? {
-                ...item,
-                revokedAt: new Date().toISOString(),
-              }
-            : item,
-        ),
-      }));
-    },
-  }),
-);
+  async revoke(id) {
+    requireAdmin();
+    try {
+      const { data } = await api.post<ApiDelegation>(`/delegations/${id}/revoke/`);
+      const saved = mapDelegation(data);
+      set((state) => ({ items: state.items.map((item) => (item.id === id ? saved : item)) }));
+    } catch (error) {
+      throw toApiError(error);
+    }
+  },
+}));

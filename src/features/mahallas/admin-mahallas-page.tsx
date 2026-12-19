@@ -104,7 +104,7 @@ export function AdminMahallasPage() {
     setGroupId("");
   }
 
-  function submit() {
+  async function submit() {
     if (!draft) return;
 
     try {
@@ -114,12 +114,12 @@ export function AdminMahallasPage() {
         throw new Error("Nofaol mahallaga guruh biriktirib bo'lmaydi.");
       }
 
-      saveMahalla(draft);
+      const mahallaId = await saveMahalla(draft);
 
       if (group) {
-        saveGroup({
+        await saveGroup({
           ...group,
-          mahallaId: draft.id,
+          mahallaId,
           status: "ACTIVE",
         });
       }

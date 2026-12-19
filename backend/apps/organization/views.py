@@ -68,6 +68,20 @@ class DirectionViewSet(AuditedModelViewSet):
 class MahallaViewSet(AuditedModelViewSet):
     """Mahallalar. O'qish — barcha foydalanuvchilar; yozish — administrator."""
 
+    def _sync_manager(self, mahalla):
+        # A manager runs one mahalla: free their previous one and record their mahalla.
+        if mahalla.manager_id:
+            Mahalla.objects.filter(manager_id=mahalla.manager_id).exclude(pk=mahalla.pk).update(manager=None)
+            type(mahalla.manager).objects.filter(pk=mahalla.manager_id).update(mahalla=mahalla)
+
+    def perform_create(self, serializer):
+        super().perform_create(serializer)
+        self._sync_manager(serializer.instance)
+
+    def perform_update(self, serializer):
+        super().perform_update(serializer)
+        self._sync_manager(serializer.instance)
+
     queryset = Mahalla.objects.select_related("manager")
     serializer_class = MahallaSerializer
     permission_classes = [require(Perm.MANAGE_SETTINGS, read_any=True)]

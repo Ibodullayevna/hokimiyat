@@ -19,7 +19,7 @@ import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { useSessionStore } from "../auth/session.store";
 import { useTaskStore, canViewTask } from "./task.store";
 import { getCurrentDelay } from "./task.metrics";
-import { directions } from "../../mocks/data";
+import { directions } from "../../shared/api/reference";
 import { executors, mahallas, formatDate } from "./task.constants";
 import { hasPermission, PERMISSIONS } from "../../shared/constants/permissions";
 import { TASK_STATUS_LABELS, type TaskStatus } from "../../shared/types/domain";

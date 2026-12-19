@@ -5,6 +5,7 @@ from rest_framework import serializers
 from apps.accounts.models import User
 from apps.organization.models import Direction, Mahalla, TelegramGroup
 
+from .files import signed_url
 from .models import (
     DocumentRequirement,
     ExtensionRequest,
@@ -48,17 +49,11 @@ class TaskDocumentSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
-    def _absolute(self, field) -> str | None:
-        if not field:
-            return None
-        request = self.context.get("request")
-        return request.build_absolute_uri(field.url) if request else field.url
-
     def get_url(self, obj) -> str | None:
-        return self._absolute(obj.file)
+        return signed_url(self.context.get("request"), "doc", obj.pk) if obj.file else None
 
     def get_original_url(self, obj) -> str | None:
-        return self._absolute(obj.original_file)
+        return signed_url(self.context.get("request"), "doc-original", obj.pk) if obj.original_file else None
 
     def get_is_current(self, obj) -> bool:
         current_ids = self.context.get("current_document_ids")
@@ -321,10 +316,7 @@ class InboxDocumentSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_url(self, obj) -> str | None:
-        if not obj.file:
-            return None
-        request = self.context.get("request")
-        return request.build_absolute_uri(obj.file.url) if request else obj.file.url
+        return signed_url(self.context.get("request"), "inbox", obj.pk) if obj.file else None
 
 
 class InboxReceiveSerializer(serializers.Serializer):

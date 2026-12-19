@@ -86,7 +86,13 @@ class TaskFilter(django_filters.FilterSet):
 
 
 @extend_schema_view(
-    list=extend_schema(tags=["tasks"], summary="Topshiriqlar ro'yxati"),
+    list=extend_schema(
+        tags=["tasks"],
+        summary="Topshiriqlar ro'yxati",
+        parameters=[
+            OpenApiParameter("full", bool, description="true — har bir topshiriq to'liq (hujjatlar, imzolar, tarix)")
+        ],
+    ),
     retrieve=extend_schema(tags=["tasks"], summary="Topshiriq tafsilotlari"),
 )
 class TaskViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
@@ -103,9 +109,9 @@ class TaskViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Gen
         qs = services.visible_tasks(self.request.user).select_related(
             "executor", "creator", "direction__deputy", "mahalla", "group"
         )
-        if self.action == "list":
+        if self.action == "list" and not self._full():
             return qs.annotate(documents_count=Count("documents", distinct=True)).order_by("-created_at")
-        return qs.prefetch_related(
+        return qs.order_by("-created_at").prefetch_related(
             Prefetch("documents__viewed_by"),
             Prefetch("signatures", queryset=Signature.objects.select_related("on_behalf_of")),
             "timeline",
@@ -113,8 +119,11 @@ class TaskViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Gen
             "delays",
         )
 
+    def _full(self) -> bool:
+        return self.request is not None and self.request.query_params.get("full") in {"1", "true"}
+
     def get_serializer_class(self):
-        if self.action == "list":
+        if self.action == "list" and not self._full():
             return TaskListSerializer
         return TaskDetailSerializer
 

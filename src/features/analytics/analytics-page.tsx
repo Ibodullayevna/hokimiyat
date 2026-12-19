@@ -3,7 +3,7 @@ import { useState } from "react";
 
 
 
-import { directions } from "../../mocks/data";
+import { directions } from "../../shared/api/reference";
 import { useSessionStore } from "../auth/session.store";
 import { useTaskStore, canViewTask } from "../tasks/task.store";
 

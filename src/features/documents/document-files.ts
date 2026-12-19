@@ -266,17 +266,17 @@ export async function downloadExecutionAct(
 
   const blob = await createReport(
     {
-      title: `DEMO · Ijro dalolatnomasi · ${task.number}`,
+      title: `Ijro dalolatnomasi · ${task.number}`,
       columns: ["Ma'lumot", "Qiymat"],
       rows,
       description:
-        "Demo dalolatnoma. Raqamli imzolar va hujjat izlari namuna ma'lumotlaridir.",
-      qr: `DEMO ${task.number}`,
+        "Ijro dalolatnomasi. Imzolar va hujjat izlari (SHA-256) tizim yozuvlaridan olingan.",
+      qr: task.number,
     },
     "pdf",
   );
 
-  const filename = `DEMO-Dalolatnoma-${task.number}.pdf`;
+  const filename = `Dalolatnoma-${task.number}.pdf`;
 
   saveBlob(blob, filename);
 

@@ -12,7 +12,7 @@ import {
 
 import { useSessionStore } from "../auth/session.store";
 import { useTaskStore } from "../tasks/task.store";
-import { directions } from "../../mocks/data";
+import { directions } from "../../shared/api/reference";
 import { formatDate } from "../tasks/task.constants";
 
 import {

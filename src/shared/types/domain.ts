@@ -46,7 +46,8 @@ export interface Direction {
 }
 
 export interface TaskDocument {
-  originalFile?: File;
+  /** Signed link to the original (un-watermarked) live photo. */
+  originalUrl?: string;
   capturedAt?: string;
   captureLocation?: string;
   livePhoto?: boolean;
@@ -106,6 +107,7 @@ export interface Task {
   description: string;
   creatorId: string;
   executorId: string;
+  executorName?: string;
   directionId: string;
   mahallaId?: string;
 

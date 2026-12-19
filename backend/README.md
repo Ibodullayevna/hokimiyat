@@ -26,11 +26,14 @@ python manage.py runserver
 DEBUG rejimida SMS kod server logiga yoziladi, shuning uchun Swagger'da `otp/request` → logdagi kod →
 `otp/verify` orqali kirish mumkin. Faqat lokal muhit uchun.
 
-Docker:
+Docker: butun tizim (PostgreSQL + API + frontend) ildizdagi `docker-compose.yml` orqali ishga tushadi,
+qarang: [README](../README.md#docker-bilan-ishga-tushirish). Konteyner ishga tushganda `migrate`,
+`SEED_DEMO=true` bo'lsa `seed_demo`, `ADMIN_PHONE` bo'lsa `ensure_admin` bajariladi. Statik fayllar WhiteNoise orqali beriladi.
+
+Birinchi administratorni qo'lda yaratish:
 
 ```bash
-docker build -t hokimiyat-api backend
-docker run --env-file backend/.env -p 8000:8000 hokimiyat-api
+python manage.py ensure_admin --phone +998901234567 --full-name "Tizim administratori"
 ```
 
 ## Hujjatlar
@@ -116,6 +119,11 @@ Har bir so'rovda: `Authorization: Bearer <access>`.
 | Tashkiliy tuzilma | `directions/`, `mahallas/`, `groups/` CRUD |
 | Audit | `GET audit/` (filtrlar: `category`, `actor`, `task`, `occurred_from`, `occurred_to`) |
 | Boshqalar | `GET dashboard/`, `GET/PUT/PATCH settings/`, `GET roles/`, `GET health/` |
+
+Fayllar: hujjat serializer'laridagi `url`/`original_url` imzolangan havola (`files/<token>/`, 1 soat amal qiladi),
+shuning uchun `<img>`/`<iframe>` JWT sarlavhasiz ochishi mumkin. `?download=1` faylni yuklab olish sifatida beradi.
+
+`GET tasks/?full=true` ro'yxatni to'liq ma'lumot (hujjatlar, imzolar, tarix) bilan qaytaradi — frontend shundan foydalanadi.
 
 Topshiriqlar filtri: `status` (bir nechta), `direction`, `executor`, `mahalla`, `group`, `requirement`,
 `overdue`, `awaiting_me`, `due_from/due_to`, `created_from/created_to`, `search`, `ordering`.

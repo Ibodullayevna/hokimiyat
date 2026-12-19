@@ -19,7 +19,7 @@ import {
 import { useSessionStore } from "../auth/session.store";
 import { useTaskStore, canViewTask, currentSignatures } from "./task.store";
 import { getCurrentDelay } from "./task.metrics";
-import { directions } from "../../mocks/data";
+import { directions } from "../../shared/api/reference";
 import { executors, formatDate, requirementLabels } from "./task.constants";
 import { hasPermission, PERMISSIONS } from "../../shared/constants/permissions";
 import { StatusBadge } from "../../shared/components/data-display/status-badge";
@@ -42,6 +42,7 @@ export function TaskDetailPage() {
   const store = useTaskStore();
 
   const [action, setAction] = useState<Action | null>(null);
+  const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState("");
   const [comment, setComment] = useState("");
   const [reportText, setReportText] = useState("");
@@ -94,34 +95,35 @@ export function TaskDetailPage() {
     setAction(value);
   }
 
-  function confirmAction() {
-    if (!action || !task || !user) return;
+  async function confirmAction() {
+    if (!action || !task || !user || busy) return;
 
+    setBusy(true);
     try {
       if (action === "accept") {
-        store.acceptTask(task.id, user);
+        await store.acceptTask(task.id, user);
       }
 
       if (action === "submit") {
-        store.submitTask(task.id, user, reportText || task.reportText || "");
+        await store.submitTask(task.id, user, reportText || task.reportText || "");
       }
 
       if (action === "sign") {
-        store.signTask(task.id, user);
+        await store.signTask(task.id, user);
       }
 
       if (action === "return") {
-        store.returnTask(task.id, user, reason);
+        await store.returnTask(task.id, user, reason);
       }
 
       if (action === "cancel") {
-        store.cancelTask(task.id, user, reason);
+        await store.cancelTask(task.id, user, reason);
       }
 
       if (action === "deadline") {
         if (!deadline) throw new Error("Yangi muddatni kiriting.");
 
-        store.changeDeadline(
+        await store.changeDeadline(
           task.id,
           user,
           new Date(`${deadline}:00+05:00`).toISOString(),
@@ -136,6 +138,8 @@ export function TaskDetailPage() {
       setError(
         exception instanceof Error ? exception.message : "Amal bajarilmadi.",
       );
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -560,11 +564,11 @@ export function TaskDetailPage() {
             {hasPermission(user.role, PERMISSIONS.COMMENT) && (
               <form
                 className="mt-5 space-y-3"
-                onSubmit={(event) => {
+                onSubmit={async (event) => {
                   event.preventDefault();
 
                   try {
-                    store.addComment(task.id, user, comment);
+                    await store.addComment(task.id, user, comment);
                     setComment("");
                     setError("");
                   } catch (exception) {
@@ -768,6 +772,7 @@ export function TaskDetailPage() {
 
               <button
                 onClick={confirmAction}
+                disabled={busy}
                 className={action === "cancel"
                   ? "min-h-11 rounded-xl bg-destructive px-5 font-medium text-white"
                   : "min-h-11 rounded-xl bg-primary px-5 font-medium text-white"}
@@ -843,7 +848,7 @@ export function TaskDetailPage() {
               <button
                 disabled={!previewOpened || preview.scanStatus !== "SAFE"}
                 onClick={() => {
-                  store.markDocumentViewed(task.id, preview.id, user);
+                  void store.markDocumentViewed(task.id, preview.id, user);
                   setPreview(null);
                 }}
                 className="flex min-h-11 items-center gap-2 rounded-xl bg-primary px-5 font-medium text-white"

@@ -11,7 +11,7 @@ Hokimlik topshiriqlari ijrosini monitoring qilish, elektron hujjatlar almashinuv
 Platforma rahbariyat, hokim o‘rinbosarlari, mas’ul ijrochilar va administratorlar uchun yagona ish muhitini taqdim etadi.
 
 > [!IMPORTANT]
-> Ushbu repository loyihaning frontend qismini o‘z ichiga oladi. Hozirgi versiya mock ma’lumotlar yordamida demo rejimida ishlaydi. Django REST API backend [`backend/`](backend/README.md) papkasida joylashgan; Telegram bot integratsiyasi alohida amalga oshiriladi.
+> Ushbu repository loyihaning frontend qismini o‘z ichiga oladi. Frontend Django REST API backendga ([`backend/`](backend/README.md)) to‘liq ulangan, butun tizim Docker orqali ishga tushadi; Telegram bot integratsiyasi alohida amalga oshiriladi.
 
 ---
 
@@ -25,7 +25,7 @@ Platforma rahbariyat, hokim o‘rinbosarlari, mas’ul ijrochilar va administrat
 - [Loyiha arxitekturasi](#loyiha-arxitekturasi)
 - [O‘rnatish](#ornatish)
 - [Ishga tushirish](#ishga-tushirish)
-- [Demo rejimi](#demo-rejimi)
+- [Docker bilan ishga tushirish](#docker-bilan-ishga-tushirish)
 - [Mavjud sahifalar](#mavjud-sahifalar)
 - [Hujjatlar bilan ishlash](#hujjatlar-bilan-ishlash)
 - [Kamera va watermark](#kamera-va-watermark)
@@ -492,44 +492,33 @@ npm run lint
 
 ---
 
-## Demo rejimi
+## Docker bilan ishga tushirish
 
-Platformada frontend funksiyalarini backendga ulanmasdan ko‘rsatish uchun demo rejimi mavjud.
+Butun tizim (PostgreSQL, Django API va frontend/nginx) bitta buyruq bilan ishga tushadi.
 
-Demo rejimida quyidagi imkoniyatlardan foydalanish mumkin.
-
-- Turli foydalanuvchi rollariga o‘tish.
-- Demo topshiriqlarni ko‘rish.
-- Yangi topshiriq yaratish.
-- Hujjatlarni biriktirish.
-- Tasdiqlash jarayonlarini ko‘rish.
-- Muddat uzaytirish so‘rovlarini yuborish.
-- Statistik ma’lumotlarni tahlil qilish.
-- Administrator funksiyalaridan foydalanish.
-
-### Demo rollari
-
-- Tuman hokimi
-- Yakuniy imzochi
-- Hokim o‘rinbosari
-- Mas’ul ijrochi
-- Tizim administratori
-
-### Demo ma’lumotlari
-
-Demo ma’lumotlari quyidagi katalogda joylashgan.
-
-```text
-src/mocks/
+```bash
+cp .env.example .env     # DJANGO_SECRET_KEY, ADMIN_PHONE va boshqa qiymatlarni to'ldiring
+docker compose up -d --build
 ```
 
-Ayrim funksional modullar o‘zlarining Zustand store'larida boshlang‘ich demo ma’lumotlarini saqlaydi.
+Brauzerda: `http://localhost:8080` (port `HTTP_PORT` orqali o'zgartiriladi).
 
-> [!NOTE]
-> Demo rejimida yaratilgan ayrim ma’lumotlar sahifa yangilanganda boshlang‘ich holatga qaytadi. Yuklangan fayllar brauzer xotirasida vaqtincha saqlanadi.
+| Servis | Vazifasi |
+| --- | --- |
+| `db` | PostgreSQL 17, ma'lumotlar `postgres-data` volume'da saqlanadi |
+| `backend` | Django + gunicorn; ishga tushganda `migrate` bajariladi, `ADMIN_PHONE` bo'lsa administrator yaratiladi, `SEED_DEMO=true` bo'lsa demo ma'lumotlar yuklanadi |
+| `frontend` | React build + nginx; `/api`, `/admin`, `/static` so'rovlarini backendga yo'naltiradi |
 
-> [!WARNING]
-> Demo rejimi haqiqiy autentifikatsiya va server xavfsizligini ta’minlamaydi. Production muhitida demo rejimi o‘chirilib, backend autentifikatsiyasi ulanishi kerak.
+- Kirish: telefon raqam + SMS kod. `SMS_BACKEND=console` bo'lsa kod `docker compose logs backend` da ko'rinadi; haqiqiy SMS uchun `SMS_BACKEND=eskiz` va `ESKIZ_*` qiymatlarini kiriting.
+- Telegram Mini App orqali kirish uchun `TELEGRAM_BOT_TOKEN` kerak.
+- HTTPS ortida ishlatilganda `SECURE_SSL_REDIRECT=true`, `SECURE_COOKIES=true` qiling va domenni `DJANGO_ALLOWED_HOSTS` / `CSRF_TRUSTED_ORIGINS` ga qo'shing.
+- To'xtatish: `docker compose down` (ma'lumotlarni ham o'chirish uchun `-v`).
+
+### Lokal ishlab chiqish (Docker'siz)
+
+Backendni [`backend/README.md`](backend/README.md) bo'yicha `:8000` portda ishga tushiring, keyin `npm run dev`.
+Vite `/api`, `/admin`, `/static` so'rovlarini `VITE_PROXY_TARGET` (standart `http://127.0.0.1:8000`) ga proxy qiladi.
+Boshqa manzildagi API uchun build vaqtida `VITE_API_URL` beriladi.
 
 ---
 
