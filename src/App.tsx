@@ -1,3 +1,5 @@
+import { AnalyticsPage } from "./features/analytics/analytics-page";
+import { MahallasPage } from "./features/mahallas/mahallas-page";
 import { ExtensionsPage } from "./features/extensions/extensions-page";
 import { UnclassifiedPage } from "./features/unclassified/unclassified-page";
 import { DocumentsPage } from "./features/documents/documents-page";
@@ -101,6 +103,25 @@ function App() {
             <Route index element={<DashboardPage />} />
 
             <Route
+              path="analytics"
+              element={
+                <RoleGuard allowedRoles={["MAYOR", "FINAL_SIGNER", "DEPUTY"]}>
+                  <AnalyticsPage />
+                </RoleGuard>
+              }
+            />
+
+            <Route
+              path="mahallas"
+              element={
+                <RoleGuard allowedRoles={["MAYOR", "FINAL_SIGNER", "ADMIN"]}>
+                  <MahallasPage />
+                </RoleGuard>
+              }
+            />
+
+
+            <Route
               path="extensions"
               element={
                 <RoleGuard
@@ -176,7 +197,7 @@ function App() {
             />
 
             {modules
-              .filter((item) => !["tasks", "approvals", "documents", "extensions", "unclassified"].includes(item.path))
+              .filter((item) => !["tasks", "approvals", "documents", "extensions", "unclassified", "analytics", "mahallas"].includes(item.path))
               .map(({ path, title, roles }) => (
                 <Route
                   key={path}
@@ -209,6 +230,7 @@ function App() {
 }
 
 export default App;
+
 
 
 
