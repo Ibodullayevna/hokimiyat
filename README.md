@@ -11,7 +11,7 @@ Hokimlik topshiriqlari ijrosini monitoring qilish, elektron hujjatlar almashinuv
 Platforma rahbariyat, hokim o‘rinbosarlari, mas’ul ijrochilar va administratorlar uchun yagona ish muhitini taqdim etadi.
 
 > [!IMPORTANT]
-> Ushbu repository loyihaning frontend qismini o‘z ichiga oladi. Hozirgi versiya mock ma’lumotlar yordamida demo rejimida ishlaydi. Backend API va Telegram bot integratsiyasi alohida amalga oshiriladi.
+> Ushbu repository loyihaning frontend qismini o‘z ichiga oladi. Hozirgi versiya mock ma’lumotlar yordamida demo rejimida ishlaydi. Django REST API backend [`backend/`](backend/README.md) papkasida joylashgan; Telegram bot integratsiyasi alohida amalga oshiriladi.
 
 ---
 
