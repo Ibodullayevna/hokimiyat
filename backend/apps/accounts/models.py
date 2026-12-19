@@ -1,0 +1,119 @@
+import uuid
+
+from django.conf import settings
+from django.contrib.auth.models import AbstractUser, UserManager
+from django.db import models
+from django.db.models import Q
+from django.utils import timezone
+
+from apps.core.models import TimeStampedModel
+from apps.core.permissions import Role
+
+
+class User(AbstractUser):
+    """Hokimiyat employee. ``is_active`` doubles as the employee's active flag."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    full_name = models.CharField(max_length=255)
+    role = models.CharField(max_length=16, choices=Role.choices, default=Role.EXECUTOR, db_index=True)
+    position = models.CharField(max_length=255, blank=True)
+    direction = models.ForeignKey(
+        "organization.Direction",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="employees",
+    )
+    mahalla = models.ForeignKey(
+        "organization.Mahalla",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="employees",
+    )
+    telegram_id = models.CharField(max_length=64, unique=True, null=True, blank=True)
+    phone = models.CharField(max_length=32, blank=True)
+
+    objects = UserManager()
+
+    REQUIRED_FIELDS = ["full_name"]
+
+    class Meta:
+        ordering = ["full_name"]
+        verbose_name = "Xodim"
+        verbose_name_plural = "Xodimlar"
+
+    def __str__(self):
+        return self.full_name or self.username
+
+    def save(self, *args, **kwargs):
+        if not self.full_name:
+            self.full_name = " ".join(filter(None, [self.first_name, self.last_name])) or self.username
+        if self.telegram_id == "":
+            self.telegram_id = None
+        super().save(*args, **kwargs)
+
+
+class Delegation(TimeStampedModel):
+    """Temporary transfer of an employee's authority to a substitute."""
+
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="delegations_given")
+    substitute = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="delegations_received"
+    )
+    start = models.DateTimeField()
+    end = models.DateTimeField()
+    reason = models.TextField()
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Vakolat berish"
+        verbose_name_plural = "Vakolat berishlar"
+        constraints = [
+            models.CheckConstraint(condition=Q(end__gt=models.F("start")), name="delegation_end_after_start"),
+            models.CheckConstraint(condition=~Q(owner=models.F("substitute")), name="delegation_distinct_users"),
+        ]
+
+    def __str__(self):
+        return f"{self.owner} → {self.substitute}"
+
+    @property
+    def is_active(self) -> bool:
+        now = timezone.now()
+        return self.revoked_at is None and self.start <= now < self.end
+
+    @classmethod
+    def active(cls):
+        now = timezone.now()
+        return cls.objects.filter(revoked_at__isnull=True, start__lte=now, end__gt=now)
+
+
+class RegistrationRequest(TimeStampedModel):
+    """Self-registration request submitted through the Telegram bot."""
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Kutilmoqda"
+        APPROVED = "APPROVED", "Tasdiqlandi"
+        REJECTED = "REJECTED", "Rad etildi"
+
+    telegram_id = models.CharField(max_length=64)
+    full_name = models.CharField(max_length=255)
+    phone = models.CharField(max_length=32)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING, db_index=True)
+    employee = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    processed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    processed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Telegram ro'yxatdan o'tish so'rovi"
+        verbose_name_plural = "Telegram ro'yxatdan o'tish so'rovlari"
+
+    def __str__(self):
+        return f"{self.full_name} ({self.telegram_id})"
