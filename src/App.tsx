@@ -3,7 +3,7 @@ import { MahallasPage } from "./features/mahallas/mahallas-page";
 import { ExtensionsPage } from "./features/extensions/extensions-page";
 import { UnclassifiedPage } from "./features/unclassified/unclassified-page";
 import { DocumentsPage } from "./features/documents/documents-page";
-import { OfficeTooltipProvider } from "./shared/components/ui/office-tooltip";
+import { OfficeTooltipProvider } from "./shared/components/overlays/office-tooltip";
 import { ApprovalsPage } from "./features/approvals/approvals-page";
 import { TasksPage } from "./features/tasks/tasks-page";
 import { CreateTaskPage } from "./features/tasks/create-task-page";

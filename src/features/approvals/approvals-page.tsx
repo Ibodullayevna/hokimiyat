@@ -28,7 +28,7 @@ import {
   executors,
 } from "../tasks/task.constants";
 import { directions } from "../../mocks/data";
-import { OfficeDialog } from "../../shared/components/ui/office-dialog";
+import { OfficeDialog } from "../../shared/components/overlays/office-dialog";
 import type { Task, TaskDocument } from "../../shared/types/domain";
 
 function arrivalTime(task: Task) {

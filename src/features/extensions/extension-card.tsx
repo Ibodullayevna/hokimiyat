@@ -17,8 +17,8 @@ import type { ExtensionRequest } from "./extension.store";
 
 import { formatDate } from "../tasks/task.constants";
 import { formatDuration } from "../../shared/lib/format-duration";
-import { OfficeBadge } from "../../shared/components/ui/office-badge";
-import { WorkflowProgress } from "../../shared/components/ui/workflow-progress";
+import { OfficeBadge } from "../../shared/components/data-display/office-badge";
+import { WorkflowProgress } from "../../shared/components/data-display/workflow-progress";
 
 type Action = "opinion" | "approve" | "reject";
 

@@ -1,4 +1,4 @@
-import { OfficeDialog } from "../../shared/components/ui/office-dialog";
+import { OfficeDialog } from "../../shared/components/overlays/office-dialog";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
@@ -19,7 +19,7 @@ import { getCurrentDelay } from "./task.metrics";
 import { directions } from "../../mocks/data";
 import { executors, formatDate, requirementLabels } from "./task.constants";
 import { hasPermission, PERMISSIONS } from "../../shared/constants/permissions";
-import { StatusBadge } from "../../shared/components/ui/status-badge";
+import { StatusBadge } from "../../shared/components/data-display/status-badge";
 import type { TaskDocument } from "../../shared/types/domain";
 
 type Action = "accept" | "submit" | "sign" | "return" | "cancel" | "deadline";

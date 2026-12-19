@@ -15,15 +15,15 @@ import { formatDate } from "../tasks/task.constants";
 
 import { useExtensionStore, type ExtensionRequest } from "./extension.store";
 
-import { PageHeader } from "../../shared/components/ui/page-header";
-import { OfficeDialog } from "../../shared/components/ui/office-dialog";
+import { PageHeader } from "../../shared/components/layout/page-header";
+import { OfficeDialog } from "../../shared/components/overlays/office-dialog";
 
-import { OfficeSelect } from "../../shared/components/ui/office-select";
-import { OfficeTextarea } from "../../shared/components/ui/office-textarea";
-import { SearchInput } from "../../shared/components/ui/search-input";
-import { EmptyState } from "../../shared/components/ui/empty-state";
-import { Pagination } from "../../shared/components/ui/pagination";
-import { ExportButtons } from "../../shared/components/ui/export-buttons";
+import { OfficeSelect } from "../../shared/components/forms/office-select";
+import { OfficeTextarea } from "../../shared/components/forms/office-textarea";
+import { SearchInput } from "../../shared/components/filters/search-input";
+import { EmptyState } from "../../shared/components/feedback/empty-state";
+import { Pagination } from "../../shared/components/navigation/pagination";
+import { ExportButtons } from "../../shared/components/files/export-buttons";
 
 const labels = {
   DEPUTY_REVIEW: "O'rinbosar ko'rigida",

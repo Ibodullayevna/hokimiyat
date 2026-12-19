@@ -1,10 +1,10 @@
-import { PageHeader } from "../../shared/components/ui/page-header";
-import { SearchInput } from "../../shared/components/ui/search-input";
-import { DateRangeFilter } from "../../shared/components/ui/date-range-filter";
-import { FilterReset } from "../../shared/components/ui/filter-reset";
-import { OfficeBadge } from "../../shared/components/ui/office-badge";
+import { PageHeader } from "../../shared/components/layout/page-header";
+import { SearchInput } from "../../shared/components/filters/search-input";
+import { DateRangeFilter } from "../../shared/components/filters/date-range-filter";
+import { FilterReset } from "../../shared/components/filters/filter-reset";
+import { OfficeBadge } from "../../shared/components/data-display/office-badge";
 import { formatDuration } from "../../shared/lib/format-duration";
-import { OfficeSelect } from "../../shared/components/ui/office-select";
+import { OfficeSelect } from "../../shared/components/forms/office-select";
 import { CreateTaskDialog } from "./create-task-dialog";
 import { useState } from "react";
 import {
@@ -23,7 +23,7 @@ import { directions } from "../../mocks/data";
 import { executors, mahallas, formatDate } from "./task.constants";
 import { hasPermission, PERMISSIONS } from "../../shared/constants/permissions";
 import { TASK_STATUS_LABELS, type TaskStatus } from "../../shared/types/domain";
-import { StatusBadge } from "../../shared/components/ui/status-badge";
+import { StatusBadge } from "../../shared/components/data-display/status-badge";
 
 export function TasksPage() {
   const user = useSessionStore((state) => state.user);

@@ -16,14 +16,14 @@ import { executors, mahallas } from "../tasks/task.constants";
 
 import { TASK_STATUS_LABELS } from "../../shared/types/domain";
 
-import { PageHeader } from "../../shared/components/ui/page-header";
-import { MetricCard } from "../../shared/components/ui/metric-card";
-import { ProgressBar } from "../../shared/components/ui/progress-bar";
-import { OfficeSelect } from "../../shared/components/ui/office-select";
-import { ExportButtons } from "../../shared/components/ui/export-buttons";
-import { FilterReset } from "../../shared/components/ui/filter-reset";
-import { DateRangeFilter } from "../../shared/components/ui/date-range-filter";
-import { EmptyState } from "../../shared/components/ui/empty-state";
+import { PageHeader } from "../../shared/components/layout/page-header";
+import { MetricCard } from "../../shared/components/data-display/metric-card";
+import { ProgressBar } from "../../shared/components/data-display/progress-bar";
+import { OfficeSelect } from "../../shared/components/forms/office-select";
+import { ExportButtons } from "../../shared/components/files/export-buttons";
+import { FilterReset } from "../../shared/components/filters/filter-reset";
+import { DateRangeFilter } from "../../shared/components/filters/date-range-filter";
+import { EmptyState } from "../../shared/components/feedback/empty-state";
 
 import {
   calculateMetrics,

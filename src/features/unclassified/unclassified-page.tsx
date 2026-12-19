@@ -25,16 +25,16 @@ import {
 
 import type { TaskDocument } from "../../shared/types/domain";
 
-import { PageHeader } from "../../shared/components/ui/page-header";
-import { OfficeBadge } from "../../shared/components/ui/office-badge";
-import { OfficeDialog } from "../../shared/components/ui/office-dialog";
-import { OfficeSelect } from "../../shared/components/ui/office-select";
-import { OfficeTooltip } from "../../shared/components/ui/office-tooltip";
-import { SearchInput } from "../../shared/components/ui/search-input";
-import { FilePreview } from "../../shared/components/ui/file-preview";
-import { FileIcon } from "../../shared/components/ui/file-icon";
-import { EmptyState } from "../../shared/components/ui/empty-state";
-import { ExportButtons } from "../../shared/components/ui/export-buttons";
+import { PageHeader } from "../../shared/components/layout/page-header";
+import { OfficeBadge } from "../../shared/components/data-display/office-badge";
+import { OfficeDialog } from "../../shared/components/overlays/office-dialog";
+import { OfficeSelect } from "../../shared/components/forms/office-select";
+import { OfficeTooltip } from "../../shared/components/overlays/office-tooltip";
+import { SearchInput } from "../../shared/components/filters/search-input";
+import { FilePreview } from "../../shared/components/files/file-preview";
+import { FileIcon } from "../../shared/components/files/file-icon";
+import { EmptyState } from "../../shared/components/feedback/empty-state";
+import { ExportButtons } from "../../shared/components/files/export-buttons";
 import { formatDuration } from "../../shared/lib/format-duration";
 
 export function UnclassifiedPage() {

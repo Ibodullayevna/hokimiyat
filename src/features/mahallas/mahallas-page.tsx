@@ -24,16 +24,16 @@ import {
   tashkentDate,
 } from "../analytics/analytics.utils";
 
-import { PageHeader } from "../../shared/components/ui/page-header";
-import { MetricCard } from "../../shared/components/ui/metric-card";
-import { OfficeBadge } from "../../shared/components/ui/office-badge";
-import { OfficeDialog } from "../../shared/components/ui/office-dialog";
-import { OfficeSelect } from "../../shared/components/ui/office-select";
-import { SearchInput } from "../../shared/components/ui/search-input";
-import { ProgressBar } from "../../shared/components/ui/progress-bar";
-import { ExportButtons } from "../../shared/components/ui/export-buttons";
-import { EmptyState } from "../../shared/components/ui/empty-state";
-import { StatusBadge } from "../../shared/components/ui/status-badge";
+import { PageHeader } from "../../shared/components/layout/page-header";
+import { MetricCard } from "../../shared/components/data-display/metric-card";
+import { OfficeBadge } from "../../shared/components/data-display/office-badge";
+import { OfficeDialog } from "../../shared/components/overlays/office-dialog";
+import { OfficeSelect } from "../../shared/components/forms/office-select";
+import { SearchInput } from "../../shared/components/filters/search-input";
+import { ProgressBar } from "../../shared/components/data-display/progress-bar";
+import { ExportButtons } from "../../shared/components/files/export-buttons";
+import { EmptyState } from "../../shared/components/feedback/empty-state";
+import { StatusBadge } from "../../shared/components/data-display/status-badge";
 
 const statusConfig = {
   good: {

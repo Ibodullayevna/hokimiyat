@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { LoaderCircle, Upload } from "lucide-react";
-import { OfficeDialog } from "../../shared/components/ui/office-dialog";
-import { OfficeSelect } from "../../shared/components/ui/office-select";
-import { FileUploader } from "../../shared/components/ui/file-uploader";
+import { OfficeDialog } from "../../shared/components/overlays/office-dialog";
+import { OfficeSelect } from "../../shared/components/forms/office-select";
+import { FileUploader } from "../../shared/components/files/file-uploader";
 import { useTaskStore } from "../tasks/task.store";
 import type { Task, User } from "../../shared/types/domain";
 

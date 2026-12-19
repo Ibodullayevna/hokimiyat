@@ -1,6 +1,6 @@
 import "../../shared/styles/layout.css";
-import { OfficeTooltip } from "../../shared/components/ui/office-tooltip";
-import { OfficeSelect } from "../../shared/components/ui/office-select";
+import { OfficeTooltip } from "../../shared/components/overlays/office-tooltip";
+import { OfficeSelect } from "../../shared/components/forms/office-select";
 import { useEffect, useRef, useState } from "react";
 import {
   Building2,

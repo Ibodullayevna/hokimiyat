@@ -1,4 +1,4 @@
-import { OfficeSelect } from "../../shared/components/ui/office-select";
+import { OfficeSelect } from "../../shared/components/forms/office-select";
 import { useEffect, useRef, useState } from "react";
 import {
   X,

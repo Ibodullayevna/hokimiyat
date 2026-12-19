@@ -11,8 +11,8 @@ import type { TaskDocument } from "../../types/domain";
 import { formatFileSize } from "../../lib/format-file-size";
 
 import { FileIcon } from "./file-icon";
-import { OfficeDialog } from "./office-dialog";
-import { OfficeBadge } from "./office-badge";
+import { OfficeDialog } from "../overlays/office-dialog";
+import { OfficeBadge } from "../data-display/office-badge";
 import { DocumentViewer } from "./document-viewer";
 
 interface FilePreviewProps {

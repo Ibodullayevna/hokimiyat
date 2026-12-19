@@ -4,10 +4,10 @@ import { Download, History, FileCheck2, LoaderCircle } from "lucide-react";
 
 import type { Task, TaskDocument, User } from "../../shared/types/domain";
 
-import { OfficeDialog } from "../../shared/components/ui/office-dialog";
-import { OfficeTooltip } from "../../shared/components/ui/office-tooltip";
-import { OfficeBadge } from "../../shared/components/ui/office-badge";
-import { FileIcon } from "../../shared/components/ui/file-icon";
+import { OfficeDialog } from "../../shared/components/overlays/office-dialog";
+import { OfficeTooltip } from "../../shared/components/overlays/office-tooltip";
+import { OfficeBadge } from "../../shared/components/data-display/office-badge";
+import { FileIcon } from "../../shared/components/files/file-icon";
 import { formatDate } from "../tasks/task.constants";
 import { formatFileSize } from "../../shared/lib/format-file-size";
 

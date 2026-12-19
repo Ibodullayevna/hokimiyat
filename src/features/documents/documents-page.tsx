@@ -1,5 +1,5 @@
 import { DocumentActions } from "./document-actions";
-import { ExportButtons } from "../../shared/components/ui/export-buttons";
+import { ExportButtons } from "../../shared/components/files/export-buttons";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -22,17 +22,17 @@ import { hasPermission, PERMISSIONS } from "../../shared/constants/permissions";
 
 import type { TaskDocument } from "../../shared/types/domain";
 
-import { PageHeader } from "../../shared/components/ui/page-header";
-import { SearchInput } from "../../shared/components/ui/search-input";
-import { DateRangeFilter } from "../../shared/components/ui/date-range-filter";
-import { FilterReset } from "../../shared/components/ui/filter-reset";
-import { OfficeSelect } from "../../shared/components/ui/office-select";
-import { OfficeBadge } from "../../shared/components/ui/office-badge";
-import { OfficeTooltip } from "../../shared/components/ui/office-tooltip";
-import { FileIcon } from "../../shared/components/ui/file-icon";
-import { FilePreview } from "../../shared/components/ui/file-preview";
-import { EmptyState } from "../../shared/components/ui/empty-state";
-import { Pagination } from "../../shared/components/ui/pagination";
+import { PageHeader } from "../../shared/components/layout/page-header";
+import { SearchInput } from "../../shared/components/filters/search-input";
+import { DateRangeFilter } from "../../shared/components/filters/date-range-filter";
+import { FilterReset } from "../../shared/components/filters/filter-reset";
+import { OfficeSelect } from "../../shared/components/forms/office-select";
+import { OfficeBadge } from "../../shared/components/data-display/office-badge";
+import { OfficeTooltip } from "../../shared/components/overlays/office-tooltip";
+import { FileIcon } from "../../shared/components/files/file-icon";
+import { FilePreview } from "../../shared/components/files/file-preview";
+import { EmptyState } from "../../shared/components/feedback/empty-state";
+import { Pagination } from "../../shared/components/navigation/pagination";
 import { formatFileSize } from "../../shared/lib/format-file-size";
 
 import { UploadDocumentDialog } from "./upload-document-dialog";
