@@ -1,26 +1,11 @@
 import { lazy, Suspense } from "react";
 import "./features/audit/audit.store";
-
-
-
-
-
-
-
-
-
 import { OfficeTooltipProvider } from "./shared/components/overlays/office-tooltip";
-
-
-
-
 import { BrowserRouter, Routes, Route, Link } from "react-router-dom";
 import { MainLayout } from "./app/layouts/main-layout";
 import { ProtectedRoute } from "./app/router/protected-route";
 import { RoleGuard } from "./app/router/role-guard";
 import { LoginPage } from "./features/auth/login-page";
-
-
 
 const AuditPage = lazy(() =>
   import("./features/audit/audit-page").then((module) => ({
@@ -302,7 +287,3 @@ function App() {
 }
 
 export default App;
-
-
-
-
