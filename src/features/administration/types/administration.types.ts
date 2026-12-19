@@ -1,0 +1,31 @@
+import type { Role } from "../../../shared/constants/permissions";
+
+export interface ManagedMahalla {
+  id: string;
+  name: string;
+  active: boolean;
+  managerId: string;
+  createdAt: string;
+}
+
+export interface ManagedEmployee {
+  id: string;
+  fullName: string;
+  position: string;
+  phone: string;
+  telegramId: string;
+  directionId: string;
+  mahallaId: string;
+  role: Role;
+  active: boolean;
+}
+
+export interface ManagedGroup {
+  id: string;
+  name: string;
+  telegramId: string;
+  directionId: string;
+  mahallaId: string;
+  status: "ACTIVE" | "PENDING" | "DISABLED";
+  createdAt: string;
+}
