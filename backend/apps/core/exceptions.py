@@ -23,7 +23,10 @@ class WorkflowForbidden(WorkflowError):
 
 def api_exception_handler(exc, context):
     if isinstance(exc, WorkflowError):
-        return Response({"detail": exc.message}, status=exc.status_code)
+        body = {"detail": exc.message}
+        if getattr(exc, "code", None):
+            body["code"] = exc.code
+        return Response(body, status=exc.status_code)
     if isinstance(exc, DjangoValidationError):
         exc = ValidationError(exc.message_dict if hasattr(exc, "message_dict") else exc.messages)
     return exception_handler(exc, context)

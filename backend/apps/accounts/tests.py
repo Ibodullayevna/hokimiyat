@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from django.test import override_settings
 from django.utils import timezone
 
 from apps.accounts.models import RegistrationRequest, User
@@ -7,7 +8,8 @@ from apps.core.permissions import Role
 from apps.core.testing import PASSWORD, APITestBase
 
 
-class AuthTests(APITestBase):
+@override_settings(AUTH_PASSWORD_LOGIN_ENABLED=True)
+class PasswordAuthTests(APITestBase):
     def test_login_returns_tokens_and_profile(self):
         response = self.client.post("/api/v1/auth/login/", {"username": "deputy", "password": PASSWORD})
         self.assertEqual(response.status_code, 200)
@@ -20,6 +22,11 @@ class AuthTests(APITestBase):
         me = self.client.get("/api/v1/auth/me/", HTTP_AUTHORIZATION=f"Bearer {body['access']}")
         self.assertEqual(me.status_code, 200)
         self.assertEqual(me.json()["username"], "deputy")
+
+    @override_settings(AUTH_PASSWORD_LOGIN_ENABLED=False)
+    def test_password_login_disabled_by_default(self):
+        response = self.client.post("/api/v1/auth/login/", {"username": "deputy", "password": PASSWORD})
+        self.assertEqual(response.status_code, 403)
 
     def test_wrong_password_rejected(self):
         response = self.client.post("/api/v1/auth/login/", {"username": "deputy", "password": "nope"})

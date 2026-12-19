@@ -135,6 +135,7 @@ REST_FRAMEWORK = {
         "anon": os.environ.get("THROTTLE_ANON", "60/min"),
         "user": os.environ.get("THROTTLE_USER", "1000/min"),
         "login": os.environ.get("THROTTLE_LOGIN", "10/min"),
+        "otp": os.environ.get("THROTTLE_OTP", "5/min"),
     },
 }
 
@@ -153,8 +154,9 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "Hokimiyat API",
     "DESCRIPTION": (
         "Qorako'l tuman hokimligi topshiriqlarni boshqarish markazi uchun REST API. "
-        "Avtorizatsiya: `POST /api/v1/auth/login/` orqali JWT oling va "
-        "`Authorization: Bearer <access>` sarlavhasini yuboring."
+        "Avtorizatsiya: veb — `POST /api/v1/auth/otp/request/` (telefon) va "
+        "`POST /api/v1/auth/otp/verify/` (SMS kod); Telegram Mini App — `POST /api/v1/auth/telegram/` "
+        "(initData). Olingan `access` tokenni `Authorization: Bearer <access>` sarlavhasida yuboring."
     ),
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
@@ -193,9 +195,35 @@ CORS_EXPOSE_HEADERS = ["Content-Disposition"]
 CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS", "")
 
 # ---------------------------------------------------------------------------
-# Integrations
+# Authentication flows
 # ---------------------------------------------------------------------------
+# Web: phone -> SMS one-time code -> JWT. Telegram Mini App: initData -> JWT.
+# Username/password login is off unless explicitly enabled (e.g. for local development).
+AUTH_PASSWORD_LOGIN_ENABLED = env_bool("AUTH_PASSWORD_LOGIN_ENABLED", False)
+
+OTP_LENGTH = int(os.environ.get("OTP_LENGTH", "6"))
+OTP_TTL_SECONDS = int(os.environ.get("OTP_TTL_SECONDS", "120"))
+OTP_RESEND_SECONDS = int(os.environ.get("OTP_RESEND_SECONDS", "60"))
+OTP_MAX_ATTEMPTS = int(os.environ.get("OTP_MAX_ATTEMPTS", "5"))
+OTP_HOURLY_LIMIT = int(os.environ.get("OTP_HOURLY_LIMIT", "5"))
+# Eskiz only delivers texts that match an approved template — keep this in sync with it.
+OTP_MESSAGE_TEMPLATE = os.environ.get("OTP_MESSAGE_TEMPLATE", "Qorako'l tuman hokimligi tizimiga kirish kodi: {code}")
+
+# SMS: "console" writes codes to the log (development), "eskiz" sends through eskiz.uz.
+SMS_BACKEND = os.environ.get("SMS_BACKEND", "console" if DEBUG else "eskiz")
+ESKIZ_BASE_URL = os.environ.get("ESKIZ_BASE_URL", "https://notify.eskiz.uz/api")
+ESKIZ_EMAIL = os.environ.get("ESKIZ_EMAIL", "")
+ESKIZ_PASSWORD = os.environ.get("ESKIZ_PASSWORD", "")
+ESKIZ_FROM = os.environ.get("ESKIZ_FROM", "4546")
+ESKIZ_CALLBACK_URL = os.environ.get("ESKIZ_CALLBACK_URL", "")
+
+# Telegram bot / Mini App
 TELEGRAM_BOT_SECRET = os.environ.get("TELEGRAM_BOT_SECRET", "")
+TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_INIT_DATA_MAX_AGE = int(os.environ.get("TELEGRAM_INIT_DATA_MAX_AGE", "86400"))
+
+if not DEBUG and SMS_BACKEND == "eskiz" and not (ESKIZ_EMAIL and ESKIZ_PASSWORD):
+    raise RuntimeError("ESKIZ_EMAIL and ESKIZ_PASSWORD must be set when SMS_BACKEND=eskiz.")
 
 # ---------------------------------------------------------------------------
 # Production security

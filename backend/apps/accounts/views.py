@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -15,6 +16,7 @@ from apps.audit.services import log_action
 from apps.core.exceptions import WorkflowError
 from apps.core.permissions import IsAdminRole, IsTelegramBot, Perm, Role, require
 
+from . import auth_services
 from .models import Delegation, RegistrationRequest, User
 from .serializers import (
     ChangePasswordSerializer,
@@ -24,9 +26,14 @@ from .serializers import (
     LogoutSerializer,
     MeSerializer,
     MeUpdateSerializer,
+    OtpRequestResponseSerializer,
+    OtpRequestSerializer,
+    OtpVerifySerializer,
     RegistrationApproveSerializer,
     RegistrationRequestSerializer,
     SetPasswordSerializer,
+    TelegramLinkSerializer,
+    TelegramLoginSerializer,
     UserCreateSerializer,
     UserImportSerializer,
     UserSerializer,
@@ -40,17 +47,117 @@ def client_ip(request):
 # ---------------------------------------------------------------------------
 # Authentication
 # ---------------------------------------------------------------------------
-@extend_schema(tags=["auth"], responses=LoginResponseSerializer, summary="Login (JWT olish)")
+@extend_schema(
+    tags=["auth"],
+    request=OtpRequestSerializer,
+    responses={200: OtpRequestResponseSerializer},
+    summary="Web login 1-qadam: telefon raqamga SMS kod yuborish",
+    description=(
+        "Raqam tizimdagi faol xodimga tegishli bo'lsa, Eskiz orqali bir martalik kod yuboriladi. "
+        "Javob raqam ro'yxatda bor-yo'qligidan qat'i nazar bir xil bo'ladi."
+    ),
+    auth=[],
+)
+class OtpRequestView(generics.GenericAPIView):
+    serializer_class = OtpRequestSerializer
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "otp"
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(auth_services.request_otp(serializer.validated_data["phone"], client_ip(request)))
+
+
+@extend_schema(
+    tags=["auth"],
+    request=OtpVerifySerializer,
+    responses={200: LoginResponseSerializer},
+    summary="Web login 2-qadam: SMS kodni tasdiqlash va JWT olish",
+    auth=[],
+)
+class OtpVerifyView(generics.GenericAPIView):
+    serializer_class = OtpVerifySerializer
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        return Response(auth_services.verify_otp(data["phone"], data["code"], client_ip(request)))
+
+
+@extend_schema(
+    tags=["auth"],
+    request=TelegramLoginSerializer,
+    responses={200: LoginResponseSerializer},
+    summary="Telegram Mini App orqali login (initData)",
+    description=(
+        "Mini ilova `Telegram.WebApp.initData` qatorini yuboradi. Imzo bot tokeni bilan tekshiriladi va "
+        "Telegram ID ga bog'langan xodim profili uchun JWT qaytariladi. Bog'lanmagan bo'lsa 403 "
+        "`telegram_not_linked` — foydalanuvchi botda telefon raqamini ulashishi kerak."
+    ),
+    auth=[],
+)
+class TelegramLoginView(generics.GenericAPIView):
+    serializer_class = TelegramLoginSerializer
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(auth_services.telegram_login(serializer.validated_data["init_data"], client_ip(request)))
+
+
+@extend_schema(
+    tags=["auth"],
+    request=TelegramLinkSerializer,
+    responses={200: UserSerializer},
+    summary="Bot: Telegram hisobini telefon raqam orqali xodimga bog'lash (X-Bot-Secret)",
+    description=(
+        "Bot foydalanuvchidan `request_contact` tugmasi orqali raqam oladi va faqat "
+        "`contact.user_id == from.id` bo'lganda (ya'ni o'z raqami) shu endpointni chaqiradi."
+    ),
+    auth=[],
+)
+class TelegramLinkView(generics.GenericAPIView):
+    serializer_class = TelegramLinkSerializer
+    authentication_classes = []
+    permission_classes = [IsTelegramBot]
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        user = auth_services.link_telegram_by_phone(data["telegram_id"], data["phone"])
+        return Response(UserSerializer(user).data)
+
+
+@extend_schema(
+    tags=["auth"],
+    responses=LoginResponseSerializer,
+    summary="Login + parol (faqat AUTH_PASSWORD_LOGIN_ENABLED=true bo'lsa)",
+)
 class LoginView(TokenObtainPairView):
     serializer_class = LoginSerializer
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "login"
 
     def post(self, request, *args, **kwargs):
+        if not settings.AUTH_PASSWORD_LOGIN_ENABLED:
+            raise WorkflowError("Parol bilan kirish o'chirilgan. SMS kod orqali kiring.", 403)
         response = super().post(request, *args, **kwargs)
         if response.status_code == 200:
             user = User.objects.get(pk=response.data["user"]["id"])
-            log_action(user, "Tizimga kirdi", AuditCategory.AUTH, ip_address=client_ip(request))
+            log_action(user, "Tizimga kirdi (parol)", AuditCategory.AUTH, ip_address=client_ip(request))
         return response
 
 
@@ -350,7 +457,8 @@ class RegistrationRequestViewSet(
             raise WorkflowError("Telegram hisobi boshqa xodimga bog'langan.")
         with transaction.atomic():
             employee.telegram_id = registration.telegram_id
-            if not employee.phone:
+            phone_free = not User.objects.filter(phone=registration.phone).exclude(pk=employee.pk).exists()
+            if not employee.phone and phone_free:
                 employee.phone = registration.phone
             employee.save(update_fields=["telegram_id", "phone"])
             registration.status = RegistrationRequest.Status.APPROVED

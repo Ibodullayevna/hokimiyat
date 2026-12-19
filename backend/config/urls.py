@@ -11,8 +11,12 @@ from apps.accounts.views import (
     LoginView,
     LogoutView,
     MeView,
+    OtpRequestView,
+    OtpVerifyView,
     RefreshView,
     RegistrationRequestViewSet,
+    TelegramLinkView,
+    TelegramLoginView,
     UserViewSet,
     VerifyView,
 )
@@ -34,6 +38,10 @@ router.register("inbox", InboxDocumentViewSet, basename="inbox")
 router.register("audit", AuditEntryViewSet, basename="audit")
 
 auth_patterns = [
+    path("otp/request/", OtpRequestView.as_view(), name="otp-request"),
+    path("otp/verify/", OtpVerifyView.as_view(), name="otp-verify"),
+    path("telegram/", TelegramLoginView.as_view(), name="telegram-login"),
+    path("telegram/link/", TelegramLinkView.as_view(), name="telegram-link"),
     path("login/", LoginView.as_view(), name="login"),
     path("refresh/", RefreshView.as_view(), name="token-refresh"),
     path("verify/", VerifyView.as_view(), name="token-verify"),
