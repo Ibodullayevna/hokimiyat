@@ -19,6 +19,7 @@ from apps.accounts.views import (
     VerifyView,
 )
 from apps.audit.views import AuditEntryViewSet
+from apps.bot.views import BotUserView, GroupMemberSyncView, GroupSyncView, GroupUploadView, NotificationViewSet
 from apps.core.views import HealthView, PlatformSettingsView, RolesView
 from apps.organization.views import DirectionViewSet, MahallaViewSet, TelegramGroupViewSet
 from apps.tasks.files import FileDownloadView
@@ -35,6 +36,7 @@ router.register("tasks", TaskViewSet, basename="task")
 router.register("extension-requests", ExtensionRequestViewSet, basename="extension-request")
 router.register("inbox", InboxDocumentViewSet, basename="inbox")
 router.register("audit", AuditEntryViewSet, basename="audit")
+router.register("notifications", NotificationViewSet, basename="notification")
 
 auth_patterns = [
     path("otp/request/", OtpRequestView.as_view(), name="otp-request"),
@@ -49,8 +51,16 @@ auth_patterns = [
     path("change-password/", ChangePasswordView.as_view(), name="change-password"),
 ]
 
+bot_patterns = [
+    path("groups/sync/", GroupSyncView.as_view(), name="bot-group-sync"),
+    path("groups/members/", GroupMemberSyncView.as_view(), name="bot-group-member"),
+    path("groups/upload/", GroupUploadView.as_view(), name="bot-group-upload"),
+    path("users/<str:telegram_id>/", BotUserView.as_view(), name="bot-user"),
+]
+
 api_v1 = [
     path("auth/", include(auth_patterns)),
+    path("bot/", include(bot_patterns)),
     path("dashboard/", DashboardView.as_view(), name="dashboard"),
     path("settings/", PlatformSettingsView.as_view(), name="settings"),
     path("roles/", RolesView.as_view(), name="roles"),

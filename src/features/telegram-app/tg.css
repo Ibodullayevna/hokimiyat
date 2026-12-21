@@ -1,0 +1,83 @@
+/* Telegram Mini App theme: telegram-web-app.js exposes the user's theme as --tg-theme-* variables. */
+.tg-root {
+  --tg-bg: var(--tg-theme-secondary-bg-color, #f2f4ef);
+  --tg-card: var(--tg-theme-section-bg-color, var(--tg-theme-bg-color, #fcfbf7));
+  --tg-text: var(--tg-theme-text-color, #263833);
+  --tg-hint: var(--tg-theme-hint-color, #68776f);
+  --tg-link: var(--tg-theme-link-color, #176b5f);
+  --tg-accent: var(--tg-theme-accent-text-color, #176b5f);
+  --tg-button: var(--tg-theme-button-color, #176b5f);
+  --tg-button-text: var(--tg-theme-button-text-color, #ffffff);
+  --tg-danger: var(--tg-theme-destructive-text-color, #b44e54);
+  --tg-separator: var(--tg-theme-section-separator-color, rgba(120, 130, 125, 0.18));
+  --tg-header: var(--tg-theme-header-bg-color, var(--tg-card));
+
+  min-height: 100dvh;
+  background: var(--tg-bg);
+  color: var(--tg-text);
+  font-size: 15px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tg-root input,
+.tg-root textarea,
+.tg-root select {
+  background: var(--tg-bg);
+  color: var(--tg-text);
+  border: 1px solid var(--tg-separator);
+  border-radius: 12px;
+  padding: 10px 12px;
+  width: 100%;
+  font-size: 15px;
+  outline: none;
+}
+
+.tg-root input:focus,
+.tg-root textarea:focus {
+  border-color: var(--tg-button);
+}
+
+.tg-card {
+  background: var(--tg-card);
+  border-radius: 16px;
+}
+
+.tg-hint {
+  color: var(--tg-hint);
+}
+
+.tg-btn {
+  display: inline-flex;
+  min-height: 46px;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 12px;
+  background: var(--tg-button);
+  color: var(--tg-button-text);
+  font-weight: 600;
+  transition: opacity 0.15s, transform 0.1s;
+}
+
+.tg-btn:active {
+  transform: scale(0.98);
+}
+
+.tg-btn:disabled {
+  opacity: 0.5;
+}
+
+.tg-btn-secondary {
+  background: color-mix(in srgb, var(--tg-button) 12%, transparent);
+  color: var(--tg-accent);
+}
+
+.tg-section-title {
+  color: var(--tg-hint);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  padding: 0 16px 6px;
+}

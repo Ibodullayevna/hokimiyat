@@ -11,7 +11,7 @@ Hokimlik topshiriqlari ijrosini monitoring qilish, elektron hujjatlar almashinuv
 Platforma rahbariyat, hokim o‘rinbosarlari, mas’ul ijrochilar va administratorlar uchun yagona ish muhitini taqdim etadi.
 
 > [!IMPORTANT]
-> Ushbu repository loyihaning frontend qismini o‘z ichiga oladi. Frontend Django REST API backendga ([`backend/`](backend/README.md)) to‘liq ulangan, butun tizim Docker orqali ishga tushadi; Telegram bot integratsiyasi alohida amalga oshiriladi.
+> Ushbu repository loyihaning frontend qismini o‘z ichiga oladi. Frontend Django REST API backendga ([`backend/`](backend/README.md)) to‘liq ulangan, butun tizim Docker orqali ishga tushadi. Telegram bot ([`bot/`](bot/)) va Mini App (`/tg`) haqida: [`docs/TELEGRAM_BOT.md`](docs/TELEGRAM_BOT.md).
 
 ---
 
@@ -507,10 +507,11 @@ Brauzerda: `http://localhost:8080` (port `HTTP_PORT` orqali o'zgartiriladi).
 | --- | --- |
 | `db` | PostgreSQL 17, ma'lumotlar `postgres-data` volume'da saqlanadi |
 | `backend` | Django + gunicorn; ishga tushganda `migrate` bajariladi, `ADMIN_PHONE` bo'lsa administrator yaratiladi, `SEED_DEMO=true` bo'lsa demo ma'lumotlar yuklanadi |
-| `frontend` | React build + nginx; `/api`, `/admin`, `/static` so'rovlarini backendga yo'naltiradi |
+| `frontend` | React build + nginx; `/api`, `/admin`, `/static` so'rovlarini backendga yo'naltiradi; `/tg` — Telegram Mini App |
+| `bot` | Telegram bot (aiogram): guruhlar, a'zolar, guruhdagi rasmlarni topshiriqqa biriktirish |
 
 - Kirish: telefon raqam + SMS kod. `SMS_BACKEND=console` bo'lsa kod `docker compose logs backend` da ko'rinadi; haqiqiy SMS uchun `SMS_BACKEND=eskiz` va `ESKIZ_*` qiymatlarini kiriting.
-- Telegram Mini App orqali kirish uchun `TELEGRAM_BOT_TOKEN` kerak.
+- Telegram bot va Mini App sozlamalari: [`docs/TELEGRAM_BOT.md`](docs/TELEGRAM_BOT.md).
 - HTTPS ortida ishlatilganda `SECURE_SSL_REDIRECT=true`, `SECURE_COOKIES=true` qiling va domenni `DJANGO_ALLOWED_HOSTS` / `CSRF_TRUSTED_ORIGINS` ga qo'shing.
 - To'xtatish: `docker compose down` (ma'lumotlarni ham o'chirish uchun `-v`).
 
@@ -539,6 +540,7 @@ Boshqa manzildagi API uchun build vaqtida `VITE_API_URL` beriladi.
 | `/mahallas`      | Mahallalar             | Mahallalar monitoringi va boshqaruvi |
 | `/users`         | Foydalanuvchilar       | Xodimlar va vakolatlar               |
 | `/groups`        | Telegram guruhlari     | Guruhlarni boshqarish                |
+| `/tg`            | Telegram Mini App      | Bot ichidagi mobil ilova             |
 | `/audit`         | Harakatlar jurnali     | Amallar tarixi                       |
 | `/settings`      | Sozlamalar             | Tizim parametrlari                   |
 
@@ -988,8 +990,8 @@ Ushbu namuna lokal yoki HTTPS reverse proxy ortidagi statik server uchun mo‘lj
 ### Yakuniy tekshiruv va integratsiya
 
 - [ ] Haqiqiy backend API integratsiyasi
-- [ ] Telegram Login
-- [ ] Telegram Mini App integratsiyasi
+- [x] Telegram Login (Mini App initData)
+- [x] Telegram Mini App integratsiyasi va bot
 - [ ] OTP autentifikatsiyasi
 - [ ] Server orqali huquqlarni tekshirish
 - [ ] Hujjatlarni doimiy saqlash

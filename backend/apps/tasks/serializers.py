@@ -227,7 +227,9 @@ class BulkSignSerializer(serializers.Serializer):
 class DocumentUploadSerializer(serializers.Serializer):
     file = serializers.FileField()
     original_file = serializers.FileField(required=False, help_text="Suv belgisisiz asl surat (jonli kamera uchun)")
-    channel = serializers.ChoiceField(choices=[("WEB", "WEB"), ("TABLET", "TABLET")], default="WEB")
+    channel = serializers.ChoiceField(
+        choices=[("WEB", "WEB"), ("TABLET", "TABLET"), ("TELEGRAM", "TELEGRAM")], default="WEB"
+    )
     live_photo = serializers.BooleanField(default=False)
     captured_at = serializers.DateTimeField(required=False, allow_null=True)
     capture_location = serializers.CharField(required=False, allow_blank=True, default="")

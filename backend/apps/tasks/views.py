@@ -51,6 +51,11 @@ class TaskFilter(django_filters.FilterSet):
     due_to = django_filters.IsoDateTimeFilter(field_name="due_at", lookup_expr="lte")
     created_from = django_filters.IsoDateTimeFilter(field_name="created_at", lookup_expr="gte")
     created_to = django_filters.IsoDateTimeFilter(field_name="created_at", lookup_expr="lte")
+    scope = django_filters.ChoiceFilter(
+        choices=[("own", "O'z topshiriqlarim"), ("group", "Telegram guruhlarim topshiriqlari")],
+        method="filter_scope",
+        label="own — rol bo'yicha ko'rinadiganlar, group — faqat guruh a'zoligi orqali ko'rinadiganlar",
+    )
 
     class Meta:
         model = Task
@@ -65,6 +70,14 @@ class TaskFilter(django_filters.FilterSet):
             "is_mayor_task",
             "is_extended",
         ]
+
+    def filter_scope(self, queryset, name, value):
+        own = services.visible_tasks(self.request.user).values("pk")
+        if value == "own":
+            return queryset.filter(pk__in=own)
+        if value == "group":
+            return queryset.exclude(pk__in=own)
+        return queryset
 
     def filter_overdue(self, queryset, name, value):
         overdue = Q(due_at__lt=timezone.now()) & ~Q(status__in=CLOSED_STATUSES)
@@ -106,7 +119,7 @@ class TaskViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Gen
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return Task.objects.none()
-        qs = services.visible_tasks(self.request.user).select_related(
+        qs = services.visible_tasks(self.request.user, include_groups=True).select_related(
             "executor", "creator", "direction__deputy", "mahalla", "group"
         )
         if self.action == "list" and not self._full():

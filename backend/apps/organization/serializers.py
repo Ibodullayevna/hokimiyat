@@ -24,6 +24,7 @@ class MahallaSerializer(serializers.ModelSerializer):
 class TelegramGroupSerializer(serializers.ModelSerializer):
     direction_name = serializers.CharField(source="direction.name", read_only=True, default=None)
     mahalla_name = serializers.CharField(source="mahalla.name", read_only=True, default=None)
+    members_count = serializers.SerializerMethodField()
 
     class Meta:
         model = TelegramGroup
@@ -36,7 +37,11 @@ class TelegramGroupSerializer(serializers.ModelSerializer):
             "mahalla",
             "mahalla_name",
             "status",
+            "members_count",
             "created_at",
             "updated_at",
         ]
-        read_only_fields = ["id", "created_at", "updated_at"]
+        read_only_fields = ["id", "members_count", "created_at", "updated_at"]
+
+    def get_members_count(self, obj) -> int:
+        return obj.members.filter(is_active=True).count()

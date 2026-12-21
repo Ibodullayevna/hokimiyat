@@ -84,6 +84,12 @@ const TaskDetailPage = lazy(() =>
   })),
 );
 
+const TelegramApp = lazy(() =>
+  import("./features/telegram-app/tg-app").then((module) => ({
+    default: module.TelegramApp,
+  })),
+);
+
 const DashboardPage = lazy(() =>
   import("./features/dashboard/dashboard-page").then((module) => ({
     default: module.DashboardPage,
@@ -109,6 +115,7 @@ function App() {
         >
           <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/tg/*" element={<TelegramApp />} />
 
           <Route element={<ProtectedRoute />}>
             <Route element={<MainLayout />}>

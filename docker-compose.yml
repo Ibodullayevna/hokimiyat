@@ -30,7 +30,8 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-hokimiyat}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-hokimiyat}
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in .env}
       DJANGO_DEBUG: ${DJANGO_DEBUG:-false}
-      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
+      # "backend" — the bot service calls the API at http://backend:8000
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1},backend
       CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-http://localhost:8080}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:8080}
       SECURE_SSL_REDIRECT: ${SECURE_SSL_REDIRECT:-false}
@@ -42,6 +43,10 @@ services:
       OTP_MESSAGE_TEMPLATE: "${OTP_MESSAGE_TEMPLATE:-Qorako'l tuman hokimligi tizimiga kirish kodi: {code}}"
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_BOT_SECRET: ${TELEGRAM_BOT_SECRET:-}
+      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
+      TELEGRAM_MINIAPP_SHORT_NAME: ${TELEGRAM_MINIAPP_SHORT_NAME:-}
+      TELEGRAM_WEBAPP_URL: ${TELEGRAM_WEBAPP_URL:-}
+      TELEGRAM_NOTIFICATIONS_ENABLED: ${TELEGRAM_NOTIFICATIONS_ENABLED:-true}
       ADMIN_PHONE: ${ADMIN_PHONE:-}
       SEED_DEMO: ${SEED_DEMO:-false}
     volumes:
@@ -57,6 +62,20 @@ services:
         condition: service_healthy
     ports:
       - "${HTTP_PORT:-8080}:80"
+
+  # Telegram bot (long polling): groups, members, photos → tasks. See docs/TELEGRAM_BOT.md
+  bot:
+    build: ./bot
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_BOT_SECRET: ${TELEGRAM_BOT_SECRET:-}
+      TELEGRAM_WEBAPP_URL: ${TELEGRAM_WEBAPP_URL:-}
+      TELEGRAM_MINIAPP_SHORT_NAME: ${TELEGRAM_MINIAPP_SHORT_NAME:-}
+      BACKEND_URL: http://backend:8000/api/v1
 
 volumes:
   postgres-data:
