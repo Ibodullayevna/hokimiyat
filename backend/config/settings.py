@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.tasks",
     "apps.audit",
+    "apps.bot",
 ]
 
 MIDDLEWARE = [
@@ -226,6 +227,17 @@ ESKIZ_CALLBACK_URL = os.environ.get("ESKIZ_CALLBACK_URL", "")
 TELEGRAM_BOT_SECRET = os.environ.get("TELEGRAM_BOT_SECRET", "")
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_INIT_DATA_MAX_AGE = int(os.environ.get("TELEGRAM_INIT_DATA_MAX_AGE", "86400"))
+# Outgoing messages (new task -> group, personal notifications). Off when no token is set.
+TELEGRAM_NOTIFICATIONS_ENABLED = env_bool("TELEGRAM_NOTIFICATIONS_ENABLED", True)
+TELEGRAM_API_BASE = os.environ.get("TELEGRAM_API_BASE", "https://api.telegram.org")
+# Bot username without @, and the Mini App short name registered in @BotFather (/newapp).
+# Together they build group-safe deep links: https://t.me/<bot>/<app>?startapp=task_<id>
+TELEGRAM_BOT_USERNAME = os.environ.get("TELEGRAM_BOT_USERNAME", "").lstrip("@")
+TELEGRAM_MINIAPP_SHORT_NAME = os.environ.get("TELEGRAM_MINIAPP_SHORT_NAME", "")
+# Public HTTPS address of the Mini App (the React app's /tg route), e.g. https://hokimiyat.uz/tg
+TELEGRAM_WEBAPP_URL = os.environ.get("TELEGRAM_WEBAPP_URL", "").rstrip("/")
+# Send messages from a background thread so API requests do not wait for Telegram.
+TELEGRAM_SEND_ASYNC = env_bool("TELEGRAM_SEND_ASYNC", True)
 
 if not DEBUG and SMS_BACKEND == "eskiz" and not (ESKIZ_EMAIL and ESKIZ_PASSWORD):
     raise RuntimeError("ESKIZ_EMAIL and ESKIZ_PASSWORD must be set when SMS_BACKEND=eskiz.")

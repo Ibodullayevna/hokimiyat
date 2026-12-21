@@ -1,0 +1,101 @@
+from rest_framework import serializers
+
+from apps.organization.models import TelegramGroup
+from apps.tasks.serializers import TaskDocumentSerializer
+
+from .models import Notification, TelegramGroupMember
+
+
+class NotificationSerializer(serializers.ModelSerializer):
+    task_number = serializers.CharField(source="task.number", read_only=True, default=None)
+    task_title = serializers.CharField(source="task.title", read_only=True, default=None)
+    is_read = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Notification
+        fields = [
+            "id",
+            "kind",
+            "title",
+            "body",
+            "task",
+            "task_number",
+            "task_title",
+            "created_at",
+            "read_at",
+            "is_read",
+        ]
+        read_only_fields = fields
+
+    def get_is_read(self, obj) -> bool:
+        return obj.read_at is not None
+
+
+class UnreadCountSerializer(serializers.Serializer):
+    unread = serializers.IntegerField()
+
+
+# ---------------------------------------------------------------------------
+# Bot (X-Bot-Secret) payloads
+# ---------------------------------------------------------------------------
+class GroupSyncSerializer(serializers.Serializer):
+    chat_id = serializers.CharField(max_length=64)
+    title = serializers.CharField(max_length=255, allow_blank=True, default="")
+    event = serializers.ChoiceField(choices=[("joined", "joined"), ("left", "left"), ("updated", "updated")])
+
+
+class BotGroupSerializer(serializers.ModelSerializer):
+    direction_name = serializers.CharField(source="direction.name", read_only=True, default=None)
+
+    class Meta:
+        model = TelegramGroup
+        fields = ["id", "name", "telegram_id", "status", "direction", "direction_name"]
+        read_only_fields = fields
+
+
+class GroupMemberSyncSerializer(serializers.Serializer):
+    chat_id = serializers.CharField(max_length=64)
+    telegram_id = serializers.CharField(max_length=64)
+    full_name = serializers.CharField(max_length=255, allow_blank=True, default="")
+    username = serializers.CharField(max_length=64, allow_blank=True, default="")
+    active = serializers.BooleanField(default=True)
+
+
+class GroupMemberSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = TelegramGroupMember
+        fields = ["id", "telegram_id", "full_name", "username", "is_active", "joined_at", "last_seen_at"]
+        read_only_fields = fields
+
+
+class GroupUploadSerializer(serializers.Serializer):
+    chat_id = serializers.CharField(max_length=64)
+    reply_to_message_id = serializers.IntegerField(required=False, allow_null=True)
+    task_number = serializers.CharField(max_length=16, required=False, allow_blank=True, default="")
+    sender_telegram_id = serializers.CharField(max_length=64)
+    sender_name = serializers.CharField(max_length=255, allow_blank=True, default="")
+    file = serializers.FileField()
+
+
+class GroupUploadResultSerializer(serializers.Serializer):
+    task_id = serializers.UUIDField()
+    task_number = serializers.CharField()
+    document = TaskDocumentSerializer()
+
+
+class BotTaskSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    number = serializers.CharField()
+    title = serializers.CharField()
+    status = serializers.CharField()
+    status_label = serializers.CharField(source="get_status_display")
+    due_at = serializers.DateTimeField()
+    is_overdue = serializers.BooleanField()
+
+
+class BotUserSerializer(serializers.Serializer):
+    linked = serializers.BooleanField()
+    full_name = serializers.CharField(allow_null=True)
+    role = serializers.CharField(allow_null=True)
+    unread_notifications = serializers.IntegerField()
+    tasks = BotTaskSerializer(many=True)

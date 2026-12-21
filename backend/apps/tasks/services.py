@@ -20,6 +20,7 @@ from django.utils import timezone
 from apps.accounts.models import Delegation, User
 from apps.audit.models import AuditCategory
 from apps.audit.services import log_action
+from apps.bot.events import emit
 from apps.core.exceptions import WorkflowError, WorkflowForbidden
 from apps.core.models import PlatformSettings
 from apps.core.permissions import Perm, Role, has_permission
@@ -91,14 +92,37 @@ def _principal_visibility(principal: User) -> Q | None:
     return None
 
 
-def visible_tasks(user: User) -> QuerySet[Task]:
+def _group_member_clause(user: User) -> Q | None:
+    """Tasks posted to active Telegram groups the user is a member of."""
+    if not user.telegram_id or user.role == Role.ADMIN:
+        return None
+    from apps.bot.models import TelegramGroupMember
+    from apps.organization.models import TelegramGroup
+
+    group_ids = TelegramGroupMember.objects.filter(
+        telegram_id=user.telegram_id, is_active=True, group__status=TelegramGroup.Status.ACTIVE
+    ).values("group_id")
+    return Q(group_id__in=group_ids)
+
+
+def visible_tasks(user: User, *, include_groups: bool = False) -> QuerySet[Task]:
+    """Tasks the user may read. ``include_groups`` adds tasks of the user's Telegram groups."""
     query = Q(pk__in=[])
     for principal in principals_for(user):
         clause = _principal_visibility(principal)
         if clause is None:
             return Task.objects.all()
         query |= clause
+    if include_groups:
+        group_clause = _group_member_clause(user)
+        if group_clause is not None:
+            query |= group_clause
     return Task.objects.filter(query)
+
+
+def is_group_member(user: User, task: Task) -> bool:
+    clause = _group_member_clause(user)
+    return bool(task.group_id) and clause is not None and Task.objects.filter(clause, pk=task.pk).exists()
 
 
 def can_view(task: Task, principal: User) -> bool:
@@ -284,6 +308,7 @@ def create_task(user: User, data: dict) -> Task:
                     is_mayor_task=actor.role == Role.MAYOR,
                 )
                 record_event(task, actor, "Topshiriq yaratildi", to_status=TaskStatus.NEW)
+                emit("created", task.pk)
                 return task
         except IntegrityError:
             continue
@@ -299,6 +324,7 @@ def accept_task(user: User, task: Task) -> Task:
         t.status = TaskStatus.IN_PROGRESS
         t.stage_due_at = t.due_at
         record_event(t, actor, "Topshiriq qabul qilindi", from_status=TaskStatus.NEW, to_status=t.status)
+        emit("accepted", t.pk, actor_id=user.pk)
 
     return _transition(task, mutate)
 
@@ -317,13 +343,14 @@ def submit_report(user: User, task: Task, report_text: str) -> Task:
         t.status = TaskStatus.DEPUTY_REVIEW
         t.stage_due_at = next_working_day()
         record_event(t, actor, "Hisobot topshirildi", from_status=previous, to_status=t.status)
+        emit("submitted", t.pk, actor_id=user.pk)
 
     return _transition(task, mutate)
 
 
 def _add_document(
     task: Task,
-    actor: Actor,
+    actor: Actor | None,
     *,
     file,
     name: str,
@@ -349,8 +376,8 @@ def _add_document(
         mime_type=mime_type,
         size=size,
         version=version,
-        uploaded_by=actor.user,
-        uploaded_by_name=uploaded_by_name or actor.user.full_name,
+        uploaded_by=actor.user if actor else None,
+        uploaded_by_name=uploaded_by_name or (actor.user.full_name if actor else "Telegram"),
         uploaded_at=uploaded_at or _now(),
         channel=channel,
         checksum=checksum,
@@ -380,7 +407,7 @@ def _add_document(
         action,
         from_status=previous,
         to_status=task.status,
-        reason=name,
+        reason=name if actor else f"{name} — {uploaded_by_name or 'Telegram'}",
         category=AuditCategory.DOCUMENT,
         channel=channel,
     )
@@ -398,7 +425,17 @@ def upload_document(
     capture_location: str = "",
     original_file=None,
 ) -> TaskDocument:
-    actor = resolve_actor(user, task, lambda p: has_permission(p, Perm.SUBMIT_REPORT), "Hujjat yuklashga ruxsat yo'q.")
+    contributor = False
+    try:
+        actor = resolve_actor(
+            user, task, lambda p: has_permission(p, Perm.SUBMIT_REPORT), "Hujjat yuklashga ruxsat yo'q."
+        )
+    except WorkflowForbidden:
+        # Members of the task's Telegram group may add photos and documents too.
+        if not is_group_member(user, task):
+            raise
+        actor = Actor(user=user, principal=user)
+        contributor = True
     name, mime_type = _validate_upload(file)
     if original_file is not None:
         _validate_upload(original_file)
@@ -426,6 +463,66 @@ def upload_document(
             original_file=original_file,
         )
         _save_with_delay(locked, before_status, before_stage_due, delay)
+        if contributor:
+            emit("document_added", locked.pk, actor_id=user.pk, uploader_name=user.full_name, name=name)
+    return document
+
+
+def upload_group_document(
+    task: Task,
+    file,
+    *,
+    sender_telegram_id: str,
+    sender_name: str,
+    chat_id: str,
+) -> TaskDocument:
+    """A photo/document sent in the task's Telegram group (reply to the task message)."""
+    from apps.bot.models import TelegramGroupMember
+
+    if not task.group_id or str(task.group.telegram_id) != str(chat_id):
+        raise WorkflowError("Bu guruh topshiriqqa biriktirilmagan.")
+    if task.status in CLOSED_STATUSES:
+        raise WorkflowError("Topshiriq yakunlangan yoki bekor qilingan.")
+    if task.requirement == DocumentRequirement.LIVE_PHOTO:
+        raise WorkflowError("Bu topshiriq jonli foto talab qiladi. Tugma orqali ilovani ochib, kameradan yuboring.")
+    if task.requirement == DocumentRequirement.TEXT_ONLY:
+        raise WorkflowError("Bu topshiriq faqat matnli hisobot talab qiladi.")
+    name, mime_type = _validate_upload(file)
+    checksum = _sha256(file)
+
+    sender = User.objects.filter(telegram_id=sender_telegram_id, is_active=True).first() if sender_telegram_id else None
+    actor = Actor(user=sender, principal=sender) if sender else None
+    display_name = sender.full_name if sender else (sender_name or "Telegram")
+    TelegramGroupMember.objects.update_or_create(
+        group=task.group,
+        telegram_id=str(sender_telegram_id),
+        defaults={"full_name": sender_name or display_name, "is_active": True, "last_seen_at": _now()},
+    )
+
+    with transaction.atomic():
+        locked = _lock(task)
+        before_status, before_stage_due = locked.status, locked.stage_due_at
+        delay = current_delay(locked)
+        document = _add_document(
+            locked,
+            actor,
+            file=file,
+            name=name,
+            mime_type=mime_type,
+            size=file.size,
+            checksum=checksum,
+            channel=DocumentChannel.TELEGRAM,
+            uploaded_by_name=display_name,
+        )
+        _save_with_delay(locked, before_status, before_stage_due, delay)
+        if not sender or sender.pk != locked.executor_id:
+            emit(
+                "document_added",
+                locked.pk,
+                actor_id=sender.pk if sender else None,
+                uploader_name=display_name,
+                name=name,
+            )
     return document
 
 
@@ -489,6 +586,7 @@ def sign_task(user: User, task: Task) -> Task:
             to_status=t.status,
             category=AuditCategory.SIGNATURE,
         )
+        emit("signed", t.pk, actor_id=user.pk)
 
     return _transition(task, mutate)
 
@@ -535,6 +633,7 @@ def bulk_sign(user: User, task_ids: Iterable) -> list[Task]:
                 to_status=TaskStatus.COMPLETED,
                 category=AuditCategory.SIGNATURE,
             )
+            emit("signed", task.pk, actor_id=user.pk)
     return tasks
 
 
@@ -561,6 +660,7 @@ def return_task(user: User, task: Task, reason: str) -> Task:
         t.return_reason = reason
         t.approval_round += 1
         record_event(t, actor, "Tuzatish uchun qaytarildi", from_status=previous, to_status=t.status, reason=reason)
+        emit("returned", t.pk, actor_id=user.pk)
 
     return _transition(task, mutate)
 
@@ -580,6 +680,7 @@ def cancel_task(user: User, task: Task, reason: str) -> Task:
         t.status = TaskStatus.CANCELLED
         t.cancellation_reason = reason
         record_event(t, actor, "Topshiriq bekor qilindi", from_status=previous, to_status=t.status, reason=reason)
+        emit("cancelled", t.pk, actor_id=user.pk)
 
     return _transition(task, mutate)
 
@@ -619,6 +720,7 @@ def change_deadline(user: User, task: Task, due_at: datetime, reason: str) -> Ta
             "Ijro muddati o'zgartirildi",
             reason=f"{old.isoformat()} → {due_at.isoformat()}. {reason}".strip(),
         )
+        emit("deadline_changed", t.pk, actor_id=user.pk)
 
     return _transition(task, mutate)
 
@@ -659,6 +761,7 @@ def create_extension(user: User, task: Task, requested_due_at: datetime, reason:
             deputy_at=_now() if by_deputy else None,
         )
         record_event(task, actor, "Muddatni uzaytirish so'rovi yuborildi", reason=reason)
+        emit("extension_requested", task.pk, actor_id=user.pk, extension_id=request.pk)
     return request
 
 
@@ -678,6 +781,7 @@ def add_extension_opinion(user: User, request: ExtensionRequest, opinion: str) -
         request.deputy_at = _now()
         request.save()
         record_event(task, actor, "Muddat so'rovi bo'yicha fikr bildirildi", reason=opinion)
+        emit("extension_requested", task.pk, actor_id=user.pk, extension_id=request.pk)
     return request
 
 
@@ -722,6 +826,7 @@ def decide_extension(user: User, request: ExtensionRequest, approved: bool, reas
                 else reason
             ),
         )
+        emit("extension_decided", task.pk, actor_id=user.pk, extension_id=request.pk)
     return request
 
 
