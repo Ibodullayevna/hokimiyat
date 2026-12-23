@@ -113,6 +113,26 @@ class UserManagementTests(APITestBase):
         self.assertEqual(self.client.delete(f"/api/v1/users/{self.other_executor.pk}/").status_code, 204)
         self.other_executor.refresh_from_db()
         self.assertFalse(self.other_executor.is_active)
+        self.assertTrue(self.other_executor.is_blocked)
+
+    def test_access_states(self):
+        self.auth(self.admin)
+        payload = {"full_name": "Aziz", "phone": "+998901112244", "active": False}
+        created = self.client.post("/api/v1/users/", payload, format="json").json()
+        self.assertEqual((created["active"], created["blocked"]), (False, False))
+        url = f"/api/v1/users/{created['id']}/"
+        for body, expected in [
+            ({"active": False}, (False, False)),  # saving a waiting employee keeps them waiting
+            ({"position": "Bosh mutaxassis"}, (False, False)),
+            ({"active": True}, (True, False)),
+            ({"active": False}, (False, True)),  # switching an active employee off blocks them
+            ({"active": False}, (False, True)),
+            ({"active": False, "blocked": False}, (False, False)),
+            ({"active": False, "blocked": True}, (False, True)),
+            ({"active": True, "blocked": False}, (True, False)),
+        ]:
+            saved = self.client.patch(url, body, format="json").json()
+            self.assertEqual((saved["active"], saved["blocked"]), expected, body)
 
     def test_import(self):
         self.auth(self.admin)
@@ -190,3 +210,49 @@ class RegistrationTests(APITestBase):
         self.executor.refresh_from_db()
         self.assertEqual(self.executor.telegram_id, "5551")
         self.assertEqual(RegistrationRequest.objects.get(pk=request_id).status, "APPROVED")
+
+    def _pending_request(self):
+        return RegistrationRequest.objects.create(telegram_id="5552", full_name="Aziz", phone="+998901112244")
+
+    def test_new_inactive_employee_is_activated_on_approval(self):
+        self.auth(self.admin)
+        created = self.client.post(
+            "/api/v1/users/",
+            {"full_name": "Aziz", "position": "Mutaxassis", "phone": "+998901112244", "active": False},
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.content)
+        employee = User.objects.get(pk=created.json()["id"])
+        self.assertFalse(employee.is_active)
+
+        url = f"/api/v1/registration-requests/{self._pending_request().pk}/approve/"
+        approved = self.client.post(url, {"employee": str(employee.pk)}, format="json")
+        self.assertEqual(approved.status_code, 200, approved.content)
+        employee.refresh_from_db()
+        self.assertTrue(employee.is_active)
+        self.assertEqual(employee.telegram_id, "5552")
+
+    def test_blocked_employee_cannot_activate_themselves_by_phone(self):
+        self.executor.phone = "+998901112244"
+        self.executor.set_access(active=False, blocked=True)
+        self.executor.save()
+        response = self.client.post(
+            "/api/v1/auth/telegram/link/",
+            {"telegram_id": "5552", "phone": "+998901112244"},
+            HTTP_X_BOT_SECRET="bot-secret",
+        )
+        self.assertEqual(response.status_code, 403, response.content)
+        self.executor.refresh_from_db()
+        self.assertFalse(self.executor.is_active)
+        self.assertIsNone(self.executor.telegram_id)
+
+    def test_approve_unknown_employee_returns_clear_error(self):
+        self.auth(self.admin)
+        request = self._pending_request()
+        response = self.client.post(
+            f"/api/v1/registration-requests/{request.pk}/approve/", {"employee": str(request.pk)}, format="json"
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Xodim topilmadi", response.json()["employee"][0])
+        request.refresh_from_db()
+        self.assertEqual(request.status, "PENDING")

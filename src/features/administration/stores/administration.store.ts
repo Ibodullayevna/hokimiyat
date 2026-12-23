@@ -38,6 +38,7 @@ const mapEmployee = (item: ApiUser): ManagedEmployee => ({
   mahallaId: item.mahalla ?? "",
   role: item.role,
   active: item.active,
+  blocked: item.blocked,
 });
 
 const mapMahalla = (item: ApiMahalla): ManagedMahalla => ({
@@ -166,6 +167,7 @@ export const useAdministrationStore = create<AdministrationState>((set, get) => 
         mahalla: blank(item.mahallaId),
         role: item.role,
         active: item.active,
+        blocked: item.blocked,
       };
 
       try {

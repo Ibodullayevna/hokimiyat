@@ -33,6 +33,7 @@ export interface ApiUser {
   telegram_id: string | null;
   phone: string;
   active: boolean;
+  blocked: boolean;
   permissions?: string[];
 }
 

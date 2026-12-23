@@ -201,6 +201,7 @@ export function EmployeeImport({ onClose }: EmployeeImportProps) {
             telegramId: "",
             role: "EXECUTOR",
             active: false,
+            blocked: false,
           },
         };
       });

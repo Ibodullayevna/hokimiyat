@@ -12,6 +12,7 @@ import { Link } from "react-router-dom";
 
 import type { ManagedEmployee } from "../administration/types/administration.types";
 
+import { ACCESS_LABELS, ACCESS_VARIANTS, employeeAccess } from "./employee-access";
 import { useAdministrationStore } from "../administration/stores/administration.store";
 import { useSessionStore } from "../auth/session.store";
 import { useTaskStore, canViewTask } from "../tasks/task.store";
@@ -192,9 +193,9 @@ export function EmployeeProfile({
 
             <OfficeBadge
               dot
-              variant={employee.active ? "success" : "neutral"}
+              variant={ACCESS_VARIANTS[employeeAccess(employee)]}
             >
-              {employee.active ? "Faol" : "Nofaol"}
+              {ACCESS_LABELS[employeeAccess(employee)]}
             </OfficeBadge>
           </div>
         </div>

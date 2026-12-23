@@ -18,6 +18,8 @@ export interface ManagedEmployee {
   mahallaId: string;
   role: Role;
   active: boolean;
+  /** Inactive and not blocked: the first SMS or Telegram login activates the employee. */
+  blocked: boolean;
 }
 
 export interface ManagedGroup {
