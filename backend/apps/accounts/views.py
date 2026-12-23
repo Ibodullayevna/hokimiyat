@@ -441,7 +441,7 @@ class RegistrationRequestViewSet(
         tags=["registration"],
         request=RegistrationApproveSerializer,
         responses=RegistrationRequestSerializer,
-        summary="So'rovni tasdiqlash va xodimga bog'lash",
+        summary="So'rovni tasdiqlash, xodimga bog'lash va uni faollashtirish",
     )
     @action(detail=True, methods=["post"])
     def approve(self, request, pk=None):
@@ -455,12 +455,14 @@ class RegistrationRequestViewSet(
             raise WorkflowError("Xodim boshqa Telegram hisobiga bog'langan.")
         if User.objects.filter(telegram_id=registration.telegram_id).exclude(pk=employee.pk).exists():
             raise WorkflowError("Telegram hisobi boshqa xodimga bog'langan.")
+        activated = not employee.is_active
         with transaction.atomic():
             employee.telegram_id = registration.telegram_id
+            employee.is_active = True
             phone_free = not User.objects.filter(phone=registration.phone).exclude(pk=employee.pk).exists()
             if not employee.phone and phone_free:
                 employee.phone = registration.phone
-            employee.save(update_fields=["telegram_id", "phone"])
+            employee.save(update_fields=["telegram_id", "phone", "is_active"])
             registration.status = RegistrationRequest.Status.APPROVED
             registration.employee = employee
             registration.processed_by = request.user
@@ -470,7 +472,8 @@ class RegistrationRequestViewSet(
             request.user,
             "Telegram so'rovi tasdiqlandi",
             AuditCategory.USER,
-            description=f"{registration.full_name} → {employee.full_name}",
+            description=f"{registration.full_name} → {employee.full_name}"
+            + (" (faollashtirildi)" if activated else ""),
             reference=str(registration.pk),
         )
         return Response(RegistrationRequestSerializer(registration).data)

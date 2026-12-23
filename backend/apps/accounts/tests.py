@@ -190,3 +190,49 @@ class RegistrationTests(APITestBase):
         self.executor.refresh_from_db()
         self.assertEqual(self.executor.telegram_id, "5551")
         self.assertEqual(RegistrationRequest.objects.get(pk=request_id).status, "APPROVED")
+
+    def _pending_request(self):
+        return RegistrationRequest.objects.create(telegram_id="5552", full_name="Aziz", phone="+998901112244")
+
+    def test_new_inactive_employee_is_activated_on_approval(self):
+        self.auth(self.admin)
+        created = self.client.post(
+            "/api/v1/users/",
+            {"full_name": "Aziz", "position": "Mutaxassis", "phone": "+998901112244", "active": False},
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201, created.content)
+        employee = User.objects.get(pk=created.json()["id"])
+        self.assertFalse(employee.is_active)
+
+        url = f"/api/v1/registration-requests/{self._pending_request().pk}/approve/"
+        approved = self.client.post(url, {"employee": str(employee.pk)}, format="json")
+        self.assertEqual(approved.status_code, 200, approved.content)
+        employee.refresh_from_db()
+        self.assertTrue(employee.is_active)
+        self.assertEqual(employee.telegram_id, "5552")
+
+    def test_inactive_employee_cannot_activate_themselves_by_phone(self):
+        self.executor.phone = "+998901112244"
+        self.executor.is_active = False
+        self.executor.save()
+        response = self.client.post(
+            "/api/v1/auth/telegram/link/",
+            {"telegram_id": "5552", "phone": "+998901112244"},
+            HTTP_X_BOT_SECRET="bot-secret",
+        )
+        self.assertEqual(response.status_code, 404, response.content)
+        self.executor.refresh_from_db()
+        self.assertFalse(self.executor.is_active)
+        self.assertIsNone(self.executor.telegram_id)
+
+    def test_approve_unknown_employee_returns_clear_error(self):
+        self.auth(self.admin)
+        request = self._pending_request()
+        response = self.client.post(
+            f"/api/v1/registration-requests/{request.pk}/approve/", {"employee": str(request.pk)}, format="json"
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Xodim topilmadi", response.json()["employee"][0])
+        request.refresh_from_db()
+        self.assertEqual(request.status, "PENDING")

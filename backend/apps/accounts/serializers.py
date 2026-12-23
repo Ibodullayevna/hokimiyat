@@ -260,7 +260,11 @@ class RegistrationRequestSerializer(serializers.ModelSerializer):
 
 
 class RegistrationApproveSerializer(serializers.Serializer):
-    employee = serializers.PrimaryKeyRelatedField(queryset=User.objects.filter(is_active=True))
+    # Inactive employees are allowed: new employees stay inactive until their Telegram request is approved.
+    employee = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.all(),
+        error_messages={"does_not_exist": "Xodim topilmadi. Sahifani yangilab, qayta urinib ko'ring."},
+    )
 
 
 class OtpRequestSerializer(serializers.Serializer):

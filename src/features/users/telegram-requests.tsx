@@ -224,6 +224,13 @@ export function TelegramRequests() {
                 <span className="text-muted-foreground">Lavozim</span>
                 <span>{matched?.position ?? "—"}</span>
               </div>
+
+              {action === "approve" && matched && !matched.active && (
+                <div className="flex justify-between gap-3">
+                  <span className="text-muted-foreground">Tizimga kirish</span>
+                  <span>Nofaol, tasdiqlansa faollashadi</span>
+                </div>
+              )}
             </div>
 
             {error && (
