@@ -34,6 +34,11 @@ class UserSerializer(serializers.ModelSerializer):
     direction_name = serializers.CharField(source="direction.name", read_only=True, default=None)
     mahalla_name = serializers.CharField(source="mahalla.name", read_only=True, default=None)
     active = serializers.BooleanField(source="is_active", required=False)
+    blocked = serializers.BooleanField(
+        source="is_blocked",
+        required=False,
+        help_text="true: kirish taqiqlangan. active=false va blocked=false: birinchi kirishda avtomatik faollashadi",
+    )
     phone = PhoneField(required=False, allow_blank=True)
 
     class Meta:
@@ -51,6 +56,7 @@ class UserSerializer(serializers.ModelSerializer):
             "telegram_id",
             "phone",
             "active",
+            "blocked",
             "last_login",
             "date_joined",
         ]
@@ -65,6 +71,22 @@ class UserSerializer(serializers.ModelSerializer):
         if phone and User.objects.filter(phone=phone).exclude(pk=getattr(self.instance, "pk", None)).exists():
             raise serializers.ValidationError({"phone": "Bu telefon raqami boshqa xodimga biriktirilgan."})
         return attrs
+
+    @staticmethod
+    def apply_access(user, attrs):
+        """Move ``active``/``blocked`` from ``attrs`` onto the user."""
+        active = attrs.pop("is_active", None)
+        blocked = attrs.pop("is_blocked", None)
+        if active is None and blocked is None:
+            return
+        if blocked is None:
+            # Switching an active employee off blocks them; a waiting one keeps waiting.
+            blocked = not active and (user.is_blocked or (user.is_active and not user._state.adding))
+        user.set_access(active=user.is_active if active is None else active, blocked=blocked)
+
+    def update(self, instance, validated_data):
+        self.apply_access(instance, validated_data)
+        return super().update(instance, validated_data)
 
 
 class UserCreateSerializer(UserSerializer):
@@ -89,7 +111,9 @@ class UserCreateSerializer(UserSerializer):
         password = validated_data.pop("password", None)
         if not validated_data.get("username"):
             validated_data["username"] = f"u{uuid.uuid4().hex[:12]}"
+        access = {key: validated_data.pop(key) for key in ("is_active", "is_blocked") if key in validated_data}
         user = User(**validated_data)
+        self.apply_access(user, access)
         if password:
             user.set_password(password)
         else:

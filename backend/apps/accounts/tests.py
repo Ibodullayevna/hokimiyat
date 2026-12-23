@@ -113,6 +113,26 @@ class UserManagementTests(APITestBase):
         self.assertEqual(self.client.delete(f"/api/v1/users/{self.other_executor.pk}/").status_code, 204)
         self.other_executor.refresh_from_db()
         self.assertFalse(self.other_executor.is_active)
+        self.assertTrue(self.other_executor.is_blocked)
+
+    def test_access_states(self):
+        self.auth(self.admin)
+        payload = {"full_name": "Aziz", "phone": "+998901112244", "active": False}
+        created = self.client.post("/api/v1/users/", payload, format="json").json()
+        self.assertEqual((created["active"], created["blocked"]), (False, False))
+        url = f"/api/v1/users/{created['id']}/"
+        for body, expected in [
+            ({"active": False}, (False, False)),  # saving a waiting employee keeps them waiting
+            ({"position": "Bosh mutaxassis"}, (False, False)),
+            ({"active": True}, (True, False)),
+            ({"active": False}, (False, True)),  # switching an active employee off blocks them
+            ({"active": False}, (False, True)),
+            ({"active": False, "blocked": False}, (False, False)),
+            ({"active": False, "blocked": True}, (False, True)),
+            ({"active": True, "blocked": False}, (True, False)),
+        ]:
+            saved = self.client.patch(url, body, format="json").json()
+            self.assertEqual((saved["active"], saved["blocked"]), expected, body)
 
     def test_import(self):
         self.auth(self.admin)
@@ -212,16 +232,16 @@ class RegistrationTests(APITestBase):
         self.assertTrue(employee.is_active)
         self.assertEqual(employee.telegram_id, "5552")
 
-    def test_inactive_employee_cannot_activate_themselves_by_phone(self):
+    def test_blocked_employee_cannot_activate_themselves_by_phone(self):
         self.executor.phone = "+998901112244"
-        self.executor.is_active = False
+        self.executor.set_access(active=False, blocked=True)
         self.executor.save()
         response = self.client.post(
             "/api/v1/auth/telegram/link/",
             {"telegram_id": "5552", "phone": "+998901112244"},
             HTTP_X_BOT_SECRET="bot-secret",
         )
-        self.assertEqual(response.status_code, 404, response.content)
+        self.assertEqual(response.status_code, 403, response.content)
         self.executor.refresh_from_db()
         self.assertFalse(self.executor.is_active)
         self.assertIsNone(self.executor.telegram_id)

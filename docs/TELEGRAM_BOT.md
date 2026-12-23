@@ -75,7 +75,7 @@ Guruh ID sini bilish uchun guruhda `/id` yozing. Bot guruhdan chiqarilsa, guruh 
 
 1. Xodim botda `/start` bosadi.
 2. «📱 Telefon raqamni yuborish» tugmasi orqali **o'z** raqamini yuboradi.
-3. Raqam xodimlar ro'yxatida bo'lsa — hisob darhol bog'lanadi. Bo'lmasa — administratorga ro'yxatdan o'tish so'rovi ketadi (web → Xodimlar → Telegram so'rovlari).
+3. Raqam xodimlar ro'yxatida bo'lsa — hisob darhol bog'lanadi va hali kirmagan xodim avtomatik faollashadi. Bloklangan xodim kira olmaydi. Raqam ro'yxatda bo'lmasa — administratorga ro'yxatdan o'tish so'rovi ketadi (web → Xodimlar → Telegram so'rovlari).
 
 Bog'langan xodimga menyu chiqadi: **📋 Topshiriqlarim**, **🔔 Bildirishnomalar**, **👤 Profil**, **❓ Yordam**, hamda pastki chap burchakda **«Ilova»** tugmasi (Mini App).
 

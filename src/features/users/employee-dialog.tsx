@@ -14,8 +14,14 @@ import { directions } from "../../shared/api/reference";
 import { OfficeDialog } from "../../shared/components/overlays/office-dialog";
 import { OfficeInput } from "../../shared/components/forms/office-input";
 import { OfficeSelect } from "../../shared/components/forms/office-select";
-import { OfficeSwitch } from "../../shared/components/forms/office-switch";
 import { UserAvatar } from "../../shared/components/data-display/user-avatar";
+
+import {
+  ACCESS_HINTS,
+  ACCESS_LABELS,
+  employeeAccess,
+  type EmployeeAccess,
+} from "./employee-access";
 
 interface EmployeeDialogProps {
   employee?: ManagedEmployee;
@@ -39,6 +45,7 @@ export function EmployeeDialog({
       directionId: "",
       mahallaId: "",
       active: false,
+      blocked: false,
     },
   );
 
@@ -254,17 +261,35 @@ export function EmployeeDialog({
           )}
         </div>
 
-        <OfficeSwitch
-          label="Tizimga kirish"
-          description={
-            draft.telegramId
-              ? "Xodimning platformaga kirish holati."
-              : "Telegram orqali tasdiqlash kutilmoqda."
-          }
-          checked={draft.active}
-          disabled={!draft.telegramId}
-          onChange={(active) => update({ active })}
-        />
+        <div className="space-y-2">
+          <label htmlFor="employee-access" className="block text-sm font-medium">
+            Tizimga kirish
+          </label>
+
+          <OfficeSelect
+            id="employee-access"
+            value={employeeAccess(draft)}
+            onChange={(event) => {
+              const access = event.target.value as EmployeeAccess;
+
+              update({
+                active: access === "ACTIVE",
+                blocked: access === "BLOCKED",
+              });
+            }}
+            className={selectStyle}
+          >
+            {Object.entries(ACCESS_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </OfficeSelect>
+
+          <p className="text-xs text-muted-foreground">
+            {ACCESS_HINTS[employeeAccess(draft)]}
+          </p>
+        </div>
 
         {error && (
           <p

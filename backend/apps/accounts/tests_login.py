@@ -2,16 +2,20 @@ import hashlib
 import hmac
 import json
 import time
+from importlib import import_module
 from unittest import mock
 from urllib.parse import urlencode
 
+from django.apps import apps
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.test import override_settings
+from django.utils import timezone
 
-from apps.accounts.models import OtpCode
+from apps.accounts.models import OtpCode, RegistrationRequest, User
 from apps.accounts.phone import normalize_phone
 from apps.accounts.sms import ConsoleSmsBackend, EskizSmsBackend
+from apps.audit.models import AuditEntry
 from apps.core.testing import APITestBase
 
 BOT_TOKEN = "123456:TEST-TOKEN"
@@ -100,11 +104,34 @@ class OtpLoginTests(APITestBase):
         self.assertEqual(len(ConsoleSmsBackend.outbox), 1)
         self.assertEqual(self.verify("000000", "+998935556677").status_code, 401)
 
-    def test_inactive_user_gets_no_sms(self):
-        self.executor.is_active = False
+    def test_blocked_user_gets_no_sms(self):
+        self.executor.set_access(active=False, blocked=True)
         self.executor.save()
         self.assertEqual(self.request_code().status_code, 200)
         self.assertEqual(ConsoleSmsBackend.outbox, [])
+
+    def test_waiting_user_is_activated_by_correct_code_only(self):
+        self.executor.set_access(active=False)
+        self.executor.save()
+        self.request_code()
+        code = self.last_code()
+        self.assertEqual(self.verify("000000" if code != "000000" else "111111").status_code, 401)
+        self.executor.refresh_from_db()
+        self.assertFalse(self.executor.is_active)
+
+        response = self.verify(code)
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(response.json()["user"]["active"])
+        self.executor.refresh_from_db()
+        self.assertTrue(self.executor.is_active)
+
+    def test_user_blocked_after_code_was_sent_cannot_log_in(self):
+        self.request_code()
+        self.executor.set_access(active=False, blocked=True)
+        self.executor.save()
+        self.assertEqual(self.verify(self.last_code()).status_code, 401)
+        self.executor.refresh_from_db()
+        self.assertFalse(self.executor.is_active)
 
     def test_wrong_code_and_attempt_limit(self):
         self.request_code()
@@ -190,6 +217,35 @@ class TelegramLoginTests(APITestBase):
         unknown = {"telegram_id": "778", "phone": "+998935556677"}
         self.assertEqual(self.client.post(url, unknown, format="json", HTTP_X_BOT_SECRET="bot-secret").status_code, 404)
 
+    def test_sharing_phone_activates_waiting_employee_and_closes_request(self):
+        self.executor.telegram_id = None
+        self.executor.set_access(active=False)
+        self.executor.save()
+        request = RegistrationRequest.objects.create(telegram_id="777", full_name="X", phone=self.executor.phone)
+        response = self.client.post(
+            "/api/v1/auth/telegram/link/",
+            {"telegram_id": "777", "phone": self.executor.phone},
+            format="json",
+            HTTP_X_BOT_SECRET="bot-secret",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertTrue(response.json()["active"])
+        request.refresh_from_db()
+        self.assertEqual((request.status, request.employee_id), ("APPROVED", self.executor.pk))
+        self.assertEqual(self.login(init_data_for(777)).status_code, 200)
+
+    def test_mini_app_activates_waiting_but_not_blocked(self):
+        self.executor.set_access(active=False)
+        self.executor.save()
+        self.assertEqual(self.login(init_data_for(424242)).status_code, 200)
+        self.executor.refresh_from_db()
+        self.assertTrue(self.executor.is_active)
+
+        self.executor.set_access(active=False, blocked=True)
+        self.executor.save()
+        response = self.login(init_data_for(424242))
+        self.assertEqual((response.status_code, response.json()["code"]), (403, "inactive"))
+
     @override_settings(TELEGRAM_BOT_TOKEN="")
     def test_missing_bot_token(self):
         self.assertEqual(self.login(init_data_for(424242)).status_code, 401)
@@ -237,3 +293,17 @@ class EskizBackendTests(APITestBase):
         with mock.patch.object(backend, "_request", side_effect=fake_request):
             backend.send("+998901112233", "x")
         self.assertEqual(calls, [("/message/sms/send", "old"), ("/auth/login", None), ("/message/sms/send", "new")])
+
+
+class DeactivatedAtMigrationTests(APITestBase):
+    def test_only_never_activated_employees_keep_waiting(self):
+        User.objects.update(is_active=False)
+        User.objects.filter(pk=self.deputy.pk).update(last_login=timezone.now())
+        User.objects.filter(pk=self.final.pk).update(telegram_id="1")
+        AuditEntry.objects.create(actor_name="a", action="Xodim faolsizlantirildi", reference=str(self.mayor.pk))
+        User.objects.filter(pk=self.admin.pk).update(is_active=True)
+
+        import_module("apps.accounts.migrations.0004_user_deactivated_at").mark_blocked(apps, None)
+
+        blocked = set(User.objects.filter(deactivated_at__isnull=False).values_list("pk", flat=True))
+        self.assertEqual(blocked, {self.deputy.pk, self.final.pk, self.mayor.pk})

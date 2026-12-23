@@ -29,7 +29,7 @@ class Command(BaseCommand):
         else:
             created = False
         user.role = Role.ADMIN
-        user.is_active = True
+        user.set_access(active=True)
         user.is_staff = True
         user.save()
         self.stdout.write(self.style.SUCCESS(f"Administrator {'yaratildi' if created else 'yangilandi'}: {phone}"))

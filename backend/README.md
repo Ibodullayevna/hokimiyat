@@ -61,7 +61,9 @@ POST /api/v1/auth/otp/verify/    {"phone": "+998901234567", "code": "123456"}
 → {"access": "...", "refresh": "...", "user": {..., "permissions": [...]}}
 ```
 
-- Kod faqat raqam tizimdagi **faol xodimga** tegishli bo'lsa yuboriladi. Javob har doim bir xil —
+- Kod raqam tizimdagi xodimga tegishli bo'lsa yuboriladi. Admin qo'shgan, lekin hali kirmagan xodim
+  (`active=false, blocked=false`) kodni tasdiqlaganda **avtomatik faollashadi**. Admin bloklagan xodimga
+  (`blocked=true`) kod yuborilmaydi. Javob har doim bir xil —
   qaysi raqamlar ro'yxatda borligini bilib bo'lmaydi.
 - Kod 6 xonali, 120 soniya amal qiladi, bazada faqat HMAC xeshi saqlanadi, bir marta ishlatiladi.
 - 5 ta noto'g'ri urinishdan keyin kod bekor bo'ladi; qayta so'rash 60 soniyadan keyin, soatiga 5 tagacha.
@@ -89,7 +91,7 @@ POST /api/v1/auth/telegram/link/   X-Bot-Secret: <TELEGRAM_BOT_SECRET>
 {"telegram_id": "123456789", "phone": "+998901234567"}
 ```
 
-  Shu raqamli faol xodim topilsa, uning profiliga Telegram ID yoziladi va keyingi Mini App kirishlari ishlaydi.
+  Shu raqamli xodim topilsa, uning profiliga Telegram ID yoziladi, hali kirmagan bo'lsa faollashadi va keyingi Mini App kirishlari ishlaydi.
 
 ### Boshqa auth endpointlari
 

@@ -17,6 +17,11 @@ class UserAdmin(BaseUserAdmin):
         ("Hokimiyat", {"fields": ("full_name", "role", "position", "direction", "mahalla")}),
     )
 
+    def save_model(self, request, obj, form, change):
+        if "is_active" in form.changed_data:
+            obj.set_access(active=obj.is_active, blocked=change and not obj.is_active)
+        super().save_model(request, obj, form, change)
+
 
 @admin.register(Delegation)
 class DelegationAdmin(admin.ModelAdmin):

@@ -1,6 +1,7 @@
 import { Upload } from "lucide-react";
 import { EmployeeImport } from "./employee-import";
 import { TelegramRequests } from "./telegram-requests";
+import { ACCESS_LABELS, ACCESS_VARIANTS, employeeAccess } from "./employee-access";
 import { useRegistrationStore } from "./registration.store";
 import { EmployeeProfile } from "./employee-profile";
 import { useState } from "react";
@@ -76,7 +77,8 @@ export function UsersPage() {
     if (!text.includes(search.trim().toLowerCase())) return false;
     if (role && employee.role !== role) return false;
     if (tab === "active" && !employee.active) return false;
-    if (tab === "inactive" && employee.active) return false;
+    if (tab === "waiting" && employeeAccess(employee) !== "WAITING") return false;
+    if (tab === "blocked" && employeeAccess(employee) !== "BLOCKED") return false;
     if (tab === "pending" && employee.telegramId) return false;
 
     return true;
@@ -121,9 +123,15 @@ export function UsersPage() {
     },
 
     {
-      key: "inactive",
-      label: "Nofaol",
-      count: employees.filter((item) => !item.active).length,
+      key: "waiting",
+      label: ACCESS_LABELS.WAITING,
+      count: employees.filter((item) => employeeAccess(item) === "WAITING").length,
+    },
+
+    {
+      key: "blocked",
+      label: ACCESS_LABELS.BLOCKED,
+      count: employees.filter((item) => employeeAccess(item) === "BLOCKED").length,
     },
 
     {
@@ -357,7 +365,7 @@ export function UsersPage() {
                     employee.fullName,
                     employee.position,
                     ROLE_LABELS[employee.role],
-                    employee.active ? "Faol" : "Nofaol",
+                    ACCESS_LABELS[employeeAccess(employee)],
                   ]),
                 }}
               />
@@ -462,16 +470,16 @@ export function UsersPage() {
                             <Send size={13} />
                             {employee.telegramId
                               ? "Ulangan"
-                              : "Kutilmoqda"}
+                              : "Ulanmagan"}
                           </OfficeBadge>
                         </td>
 
                         <td className="px-5 py-4">
                           <OfficeBadge
                             dot
-                            variant={employee.active ? "success" : "neutral"}
+                            variant={ACCESS_VARIANTS[employeeAccess(employee)]}
                           >
-                            {employee.active ? "Faol" : "Nofaol"}
+                            {ACCESS_LABELS[employeeAccess(employee)]}
                           </OfficeBadge>
                         </td>
 

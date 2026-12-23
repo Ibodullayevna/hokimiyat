@@ -228,7 +228,9 @@ export function TelegramRequests() {
               {action === "approve" && matched && !matched.active && (
                 <div className="flex justify-between gap-3">
                   <span className="text-muted-foreground">Tizimga kirish</span>
-                  <span>Nofaol, tasdiqlansa faollashadi</span>
+                  <span>
+                    {matched.blocked ? "Bloklangan" : "Hali kirmagan"}, tasdiqlansa faollashadi
+                  </span>
                 </div>
               )}
             </div>

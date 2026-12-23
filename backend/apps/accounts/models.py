@@ -13,7 +13,12 @@ from .phone import normalize_phone
 
 
 class User(AbstractUser):
-    """Hokimiyat employee. ``is_active`` doubles as the employee's active flag."""
+    """Hokimiyat employee.
+
+    ``is_active`` doubles as the employee's active flag. An inactive employee is either
+    waiting for the first login (``deactivated_at`` is empty; the first verified login
+    activates the account) or blocked by an administrator (``deactivated_at`` is set).
+    """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     full_name = models.CharField(max_length=255)
@@ -35,6 +40,7 @@ class User(AbstractUser):
     )
     telegram_id = models.CharField(max_length=64, unique=True, null=True, blank=True)
     phone = models.CharField(max_length=32, blank=True)
+    deactivated_at = models.DateTimeField("Bloklangan vaqti", null=True, blank=True, editable=False)
 
     objects = UserManager()
 
@@ -59,6 +65,20 @@ class User(AbstractUser):
         if self.phone:
             self.phone = normalize_phone(self.phone)
         super().save(*args, **kwargs)
+
+    @classmethod
+    def can_log_in(cls):
+        """Active employees plus those still waiting for their first login."""
+        return cls.objects.filter(Q(is_active=True) | Q(deactivated_at__isnull=True))
+
+    @property
+    def is_blocked(self) -> bool:
+        return not self.is_active and self.deactivated_at is not None
+
+    def set_access(self, *, active: bool, blocked: bool = False):
+        """Set the access fields without saving; blocked accounts cannot activate themselves."""
+        self.is_active = active and not blocked
+        self.deactivated_at = (self.deactivated_at or timezone.now()) if blocked else None
 
 
 class Delegation(TimeStampedModel):

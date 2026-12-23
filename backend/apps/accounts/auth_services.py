@@ -15,7 +15,7 @@ from apps.audit.models import AuditCategory
 from apps.audit.services import log_action
 from apps.core.exceptions import WorkflowError
 
-from .models import OtpCode, User
+from .models import OtpCode, RegistrationRequest, User
 from .phone import mask_phone
 from .sms import SmsDeliveryError, get_sms_backend
 from .telegram import InitDataError, validate_init_data
@@ -23,6 +23,7 @@ from .telegram import InitDataError, validate_init_data
 logger = logging.getLogger(__name__)
 
 INVALID_CODE = "Kod noto'g'ri yoki muddati o'tgan."
+BLOCKED = "Hisobingiz faol emas. Administratorga murojaat qiling."
 
 
 class AuthError(WorkflowError):
@@ -52,6 +53,24 @@ def issue_tokens(user: User, *, channel: str, ip_address: str | None = None) -> 
     }
 
 
+def activate_on_first_login(user: User, *, channel: str) -> None:
+    """Activate an employee who has just proved who they are. Blocked accounts stay blocked."""
+    if user.is_active:
+        return
+    # Conditional update: an administrator may have blocked the account in the meantime.
+    if not User.objects.filter(pk=user.pk, deactivated_at__isnull=True).update(is_active=True):
+        raise AuthError(BLOCKED, "inactive", status.HTTP_403_FORBIDDEN)
+    user.is_active = True
+    log_action(
+        user,
+        "Xodim birinchi kirishda faollashdi",
+        AuditCategory.USER,
+        description=user.full_name,
+        reference=str(user.pk),
+        channel=channel,
+    )
+
+
 # ---------------------------------------------------------------------------
 # SMS OTP
 # ---------------------------------------------------------------------------
@@ -60,7 +79,9 @@ def _hash_code(phone: str, code: str) -> str:
 
 
 def request_otp(phone: str, ip_address: str | None = None) -> dict:
-    """Send a login code if ``phone`` belongs to an active employee.
+    """Send a login code if ``phone`` belongs to an employee who may log in.
+
+    That includes employees who have not logged in yet; blocked ones get no SMS.
 
     The response is identical whether or not the number is registered, so the
     endpoint cannot be used to discover which numbers exist in the system.
@@ -81,7 +102,7 @@ def request_otp(phone: str, ip_address: str | None = None) -> dict:
         # Only one code may be valid at a time.
         OtpCode.objects.filter(phone=phone, used_at__isnull=True, expires_at__gt=now).update(expires_at=now)
 
-        user = User.objects.filter(phone=phone, is_active=True).first()
+        user = User.can_log_in().filter(phone=phone).first()
         code = f"{secrets.randbelow(10**settings.OTP_LENGTH):0{settings.OTP_LENGTH}d}"
         OtpCode.objects.create(
             phone=phone,
@@ -135,9 +156,11 @@ def verify_otp(phone: str, code: str, ip_address: str | None = None) -> dict:
             else:
                 otp.used_at = now
                 otp.save(update_fields=["attempts", "used_at"])
-                user = User.objects.filter(phone=phone, is_active=True).first()
+                user = User.can_log_in().filter(phone=phone).first()
                 if user is None or (otp.user_id and otp.user_id != user.pk):
                     error = AuthError(INVALID_CODE, "invalid_code")
+                else:
+                    activate_on_first_login(user, channel="WEB")
 
     if error is not None:
         raise error
@@ -161,17 +184,18 @@ def telegram_login(init_data: str, ip_address: str | None = None) -> dict:
             "telegram_not_linked",
             status.HTTP_403_FORBIDDEN,
         )
-    if not user.is_active:
-        raise AuthError("Hisobingiz faol emas. Administratorga murojaat qiling.", "inactive", 403)
+    activate_on_first_login(user, channel="TELEGRAM")
     return issue_tokens(user, channel="TELEGRAM", ip_address=ip_address)
 
 
 def link_telegram_by_phone(telegram_id: str, phone: str) -> User:
     """Called by the bot after the user shares their own contact (request_contact)."""
     with transaction.atomic():
-        user = User.objects.select_for_update().filter(phone=phone, is_active=True).first()
+        user = User.objects.select_for_update().filter(phone=phone).first()
         if user is None:
-            raise WorkflowError("Bu telefon raqami bilan faol xodim topilmadi.", status.HTTP_404_NOT_FOUND)
+            raise WorkflowError("Bu telefon raqami bilan xodim topilmadi.", status.HTTP_404_NOT_FOUND)
+        if user.is_blocked:
+            raise WorkflowError(BLOCKED, status.HTTP_403_FORBIDDEN)
         if user.telegram_id and user.telegram_id != telegram_id:
             raise WorkflowError(
                 "Xodim boshqa Telegram hisobiga bog'langan. Administratorga murojaat qiling.",
@@ -190,4 +214,9 @@ def link_telegram_by_phone(telegram_id: str, phone: str) -> User:
                 reference=str(user.pk),
                 channel="TELEGRAM",
             )
+        activate_on_first_login(user, channel="TELEGRAM")
+        # A request sent before the employee was added is no longer needed.
+        RegistrationRequest.objects.filter(
+            telegram_id=telegram_id, phone=phone, status=RegistrationRequest.Status.PENDING
+        ).update(status=RegistrationRequest.Status.APPROVED, employee=user, processed_at=timezone.now())
     return user

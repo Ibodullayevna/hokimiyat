@@ -53,7 +53,8 @@ def client_ip(request):
     responses={200: OtpRequestResponseSerializer},
     summary="Web login 1-qadam: telefon raqamga SMS kod yuborish",
     description=(
-        "Raqam tizimdagi faol xodimga tegishli bo'lsa, Eskiz orqali bir martalik kod yuboriladi. "
+        "Raqam tizimdagi xodimga tegishli bo'lsa, Eskiz orqali bir martalik kod yuboriladi. Hali kirmagan xodim "
+        "kodni tasdiqlaganda avtomatik faollashadi, bloklangan xodimga kod yuborilmaydi. "
         "Javob raqam ro'yxatda bor-yo'qligidan qat'i nazar bir xil bo'ladi."
     ),
     auth=[],
@@ -293,8 +294,8 @@ class UserViewSet(viewsets.ModelViewSet):
     def perform_destroy(self, instance):
         if instance.pk == self.request.user.pk:
             raise WorkflowError("O'zingizni faolsizlantira olmaysiz.")
-        instance.is_active = False
-        instance.save(update_fields=["is_active"])
+        instance.set_access(active=False, blocked=True)
+        instance.save(update_fields=["is_active", "deactivated_at"])
         log_action(
             self.request.user,
             "Xodim faolsizlantirildi",
@@ -458,11 +459,11 @@ class RegistrationRequestViewSet(
         activated = not employee.is_active
         with transaction.atomic():
             employee.telegram_id = registration.telegram_id
-            employee.is_active = True
+            employee.set_access(active=True)
             phone_free = not User.objects.filter(phone=registration.phone).exclude(pk=employee.pk).exists()
             if not employee.phone and phone_free:
                 employee.phone = registration.phone
-            employee.save(update_fields=["telegram_id", "phone", "is_active"])
+            employee.save(update_fields=["telegram_id", "phone", "is_active", "deactivated_at"])
             registration.status = RegistrationRequest.Status.APPROVED
             registration.employee = employee
             registration.processed_by = request.user
