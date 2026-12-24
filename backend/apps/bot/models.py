@@ -44,6 +44,84 @@ class TaskGroupMessage(models.Model):
         return f"{self.task_id} → {self.chat_id}/{self.message_id}"
 
 
+class TelegramMessage(models.Model):
+    """Every report-related message received in a group and what it was linked to."""
+
+    class Kind(models.TextChoices):
+        PHOTO = "PHOTO", "Rasm"
+        VIDEO = "VIDEO", "Video"
+        DOCUMENT = "DOCUMENT", "Hujjat"
+        TEXT = "TEXT", "Matn"
+
+    chat_id = models.CharField(max_length=64)
+    message_id = models.BigIntegerField()
+    media_group_id = models.CharField(max_length=64, blank=True)
+    telegram_user_id = models.CharField(max_length=64, blank=True)
+    sender_name = models.CharField(max_length=255, blank=True)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    group = models.ForeignKey(
+        "organization.TelegramGroup", null=True, blank=True, on_delete=models.SET_NULL, related_name="messages"
+    )
+    kind = models.CharField(max_length=16, choices=Kind.choices)
+    text = models.TextField(blank=True)
+    task = models.ForeignKey(
+        "tasks.Task", null=True, blank=True, on_delete=models.SET_NULL, related_name="telegram_messages"
+    )
+    document = models.ForeignKey(
+        "tasks.TaskDocument", null=True, blank=True, on_delete=models.SET_NULL, related_name="telegram_messages"
+    )
+    inbox_document = models.ForeignKey(
+        "tasks.InboxDocument", null=True, blank=True, on_delete=models.SET_NULL, related_name="telegram_messages"
+    )
+    sent_at = models.DateTimeField()
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["sent_at"]
+        constraints = [models.UniqueConstraint(fields=["chat_id", "message_id"], name="unique_telegram_message")]
+        verbose_name = "Telegram xabari"
+        verbose_name_plural = "Telegram xabarlari"
+
+    def __str__(self):
+        return f"{self.chat_id}/{self.message_id}"
+
+
+class TelegramDelivery(models.Model):
+    """Outgoing group message. ``key`` is unique, so the same message is never sent twice."""
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Navbatda"
+        SENDING = "SENDING", "Yuborilmoqda"
+        SENT = "SENT", "Yuborildi"
+        FAILED = "FAILED", "Yuborilmadi"
+        UNKNOWN = "UNKNOWN", "Natijasi noma'lum"
+
+    key = models.CharField(max_length=128, unique=True)
+    task = models.ForeignKey("tasks.Task", null=True, blank=True, on_delete=models.CASCADE, related_name="deliveries")
+    document = models.ForeignKey(
+        "tasks.TaskDocument", null=True, blank=True, on_delete=models.CASCADE, related_name="+"
+    )
+    chat_id = models.CharField(max_length=64)
+    payload = models.JSONField(default=dict)
+    status = models.CharField(max_length=8, choices=Status.choices, default=Status.PENDING, db_index=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    next_attempt_at = models.DateTimeField(default=timezone.now)
+    message_id = models.BigIntegerField(null=True, blank=True)
+    error = models.TextField(blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        verbose_name = "Telegramga yuborish"
+        verbose_name_plural = "Telegramga yuborishlar"
+
+    def __str__(self):
+        return self.key
+
+
 class Notification(models.Model):
     class Kind(models.TextChoices):
         TASK_ASSIGNED = "TASK_ASSIGNED", "Yangi topshiriq"
@@ -57,6 +135,8 @@ class Notification(models.Model):
         EXTENSION_REQUESTED = "EXTENSION_REQUESTED", "Muddat so'rovi"
         EXTENSION_DECIDED = "EXTENSION_DECIDED", "Muddat so'roviga javob"
         DOCUMENT_ADDED = "DOCUMENT_ADDED", "Yangi hujjat"
+        REVIEW_REQUIRED = "REVIEW_REQUIRED", "Qo'lda tekshirish kerak"
+        REPORT_REJECTED = "REPORT_REJECTED", "Hisobot rad etildi"
 
     recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")
     task = models.ForeignKey(

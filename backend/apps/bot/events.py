@@ -14,6 +14,7 @@ from apps.accounts.models import User
 from apps.core.permissions import Perm, users_with_permission
 from apps.organization.models import TelegramGroup
 
+from . import deliveries
 from . import telegram_api as tg
 from .models import Notification, TaskGroupMessage
 
@@ -47,7 +48,9 @@ def emit(event: str, task_id, **extra) -> None:
 def _task(task_id):
     from apps.tasks.models import Task
 
-    return Task.objects.select_related("executor", "creator", "direction__deputy", "mahalla", "group").get(pk=task_id)
+    return Task.objects.select_related(
+        "executor", "creator", "direction__deputy", "direction__archive_group", "mahalla", "organization", "group"
+    ).get(pk=task_id)
 
 
 def _fmt(dt) -> str:
@@ -146,8 +149,15 @@ def group_task_text(task) -> str:
     ]
     if task.mahalla:
         lines.append(f"📍 Mahalla: {_e(task.mahalla.name)}")
+    if task.organization:
+        lines.append(f"🏢 Tashkilot: {_e(task.organization.name)}")
     lines.append(f"⏰ Muddat: {_fmt(task.due_at)}")
     lines.append(f"📎 Talab: {_e(REQUIREMENT_HINTS.get(task.requirement, task.requirement))}")
+    if task.review_mode == "AI":
+        criteria = list(task.criteria.all())
+        if criteria:
+            lines += ["", "<b>Hisobotda bo'lishi kerak:</b>"]
+            lines += [f"{item.position}. {_e(_short(item.text, 200))}" for item in criteria[:10]]
     lines.append("")
     if task.requirement == "LIVE_PHOTO":
         lines.append(
@@ -158,49 +168,99 @@ def group_task_text(task) -> str:
         lines.append(
             "📷 Rasm yoki hujjatni shu xabarga <b>javob (reply)</b> qilib yuboring — topshiriqqa biriktiriladi."
         )
+    if task.review_mode == "AI" and task.requirement != "LIVE_PHOTO":
+        if task.requirement == "TEXT_ONLY":
+            lines.append("✍️ Hisobot matnini shu xabarga <b>javob (reply)</b> qilib yozing.")
+        lines.append("Hammasi tayyor bo'lgach, «📤 Hisobotni yuborish» tugmasini bosing.")
     return "\n".join(lines)
 
 
 def group_task_keyboard(task):
     label = "📸 Jonli foto yuborish" if task.requirement == "LIVE_PHOTO" else "📱 Topshiriqni ochish"
-    return tg.keyboard(tg.group_task_button(task.pk, label))
+    send = tg.submit_button(task.pk) if task.review_mode == "AI" and task.requirement != "LIVE_PHOTO" else None
+    return tg.keyboard(send, tg.group_task_button(task.pk, label))
 
 
-def post_task_to_group(task_id) -> None:
-    task = _task(task_id)
+def post_task_to_group(task) -> None:
     group = task.group
     if group is None or group.status != TelegramGroup.Status.ACTIVE:
         return
-    payload = {
-        "chat_id": group.telegram_id,
-        "text": group_task_text(task),
-        "parse_mode": "HTML",
-        "disable_web_page_preview": True,
-    }
+    payload = {"text": group_task_text(task), "parse_mode": "HTML", "disable_web_page_preview": True}
     markup = group_task_keyboard(task)
     if markup:
         payload["reply_markup"] = markup
-    result = tg.call("sendMessage", payload)
-    if result.get("message_id"):
-        TaskGroupMessage.objects.get_or_create(
-            chat_id=str(group.telegram_id), message_id=result["message_id"], defaults={"task": task}
+    deliveries.queue(f"task:{task.pk}", group.telegram_id, payload, task=task)
+
+
+def _reply_in_group(task, key: str, text: str, *, submission=None) -> None:
+    """Answer under the report's own Telegram message, or under the task post."""
+    group = task.group
+    if group is None or group.status != TelegramGroup.Status.ACTIVE:
+        return
+    message_id = None
+    if submission is not None:
+        source = (
+            task.telegram_messages.filter(chat_id=group.telegram_id, sent_at__lte=submission.created_at)
+            .order_by("-sent_at")
+            .first()
         )
+        message_id = source.message_id if source else None
+    if message_id is None:
+        post = TaskGroupMessage.objects.filter(task=task, chat_id=group.telegram_id).order_by("created_at").first()
+        message_id = post.message_id if post else None
+    payload = {"text": text, "parse_mode": "HTML"}
+    if message_id:
+        payload["reply_parameters"] = {"message_id": message_id, "allow_sending_without_reply": True}
+    deliveries.queue(key, group.telegram_id, payload, task=task)
 
 
-def _reply_in_group(task_id, text: str) -> None:
-    for message in TaskGroupMessage.objects.filter(task_id=task_id):
-        try:
-            tg.call(
-                "sendMessage",
-                {
-                    "chat_id": message.chat_id,
-                    "text": text,
-                    "parse_mode": "HTML",
-                    "reply_parameters": {"message_id": message.message_id, "allow_sending_without_reply": True},
-                },
-            )
-        except tg.TelegramError as exc:
-            logger.info("Guruhga javob yuborilmadi (%s): %s", message.chat_id, exc)
+def _place(task) -> list[str]:
+    lines = []
+    if task.mahalla:
+        lines.append(f"Mahalla: {_e(task.mahalla.name)}")
+    if task.organization:
+        lines.append(f"Tashkilot: {_e(task.organization.name)}")
+    return lines
+
+
+def approved_text(task, comment: str, by_ai: bool) -> str:
+    return "\n".join(
+        [
+            "✅ <b>TOPSHIRIQ TASDIQLANDI</b>",
+            "",
+            f"Topshiriq ID: <b>{_e(task.number)}</b>",
+            *_place(task),
+            f"Topshiriq: {_e(_short(task.title, 200))}",
+            f"{'AI xulosasi' if by_ai else 'Tekshiruvchi xulosasi'}: {_e(_short(comment) or 'mos')}",
+            "Holat: Bajarildi",
+        ]
+    )
+
+
+def rejected_text(task, comment: str) -> str:
+    return "\n".join(
+        [
+            "❌ <b>HISOBOT RAD ETILDI</b>",
+            "",
+            f"Topshiriq ID: <b>{_e(task.number)}</b>",
+            f"Sabab: {_e(_short(comment))}",
+            "",
+            "Iltimos, topshiriq talabiga mos hisobotni qayta yuboring.",
+            "Holat: Bajarilmagan",
+        ]
+    )
+
+
+def manual_text(task, comment: str) -> str:
+    return "\n".join(
+        [
+            "⚠️ <b>QO'LDA TEKSHIRISHGA YUBORILDI</b>",
+            "",
+            f"Topshiriq ID: <b>{_e(task.number)}</b>",
+            f"Sabab: {_e(_short(comment))}",
+            "Holat: Tekshiruv jarayonida",
+        ]
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -215,8 +275,7 @@ def on_created(task_id):
         body=f"Muddat: {_fmt(task.due_at)}. Talab: {REQUIREMENT_HINTS.get(task.requirement, task.requirement)}.",
         task=task,
     )
-    if tg.enabled() and task.group_id:
-        tg.run_later(post_task_to_group, task.pk)
+    post_task_to_group(task)
 
 
 def on_accepted(task_id, actor_id=None):
@@ -261,8 +320,9 @@ def on_signed(task_id, actor_id=None):
             task=task,
             exclude=actor_id,
         )
-        if tg.enabled():
-            tg.run_later(_reply_in_group, task.pk, f"✅ <b>{_e(task.number)}</b> bajarildi va imzolandi.")
+        text = f"✅ <b>{_e(task.number)}</b> bajarildi va imzolandi."
+        _reply_in_group(task, f"signed:{task.pk}:{task.approval_round}", text)
+        forward_to_archive(task, f"{task.pk}:{task.approval_round}")
 
 
 def on_returned(task_id, actor_id=None):
@@ -287,8 +347,7 @@ def on_cancelled(task_id, actor_id=None):
         task=task,
         exclude=actor_id,
     )
-    if tg.enabled():
-        tg.run_later(_reply_in_group, task.pk, f"🚫 <b>{_e(task.number)}</b> bekor qilindi.")
+    _reply_in_group(task, f"cancelled:{task.pk}", f"🚫 <b>{_e(task.number)}</b> bekor qilindi.")
 
 
 def on_deadline_changed(task_id, actor_id=None):
@@ -351,7 +410,121 @@ def on_document_added(task_id, actor_id=None, uploader_name: str = "", name: str
     )
 
 
+# ---------------------------------------------------------------------------
+# Report review
+# ---------------------------------------------------------------------------
+def _submission(submission_id):
+    from apps.tasks.models import Submission
+
+    return Submission.objects.prefetch_related("decisions", "documents").get(pk=submission_id)
+
+
+def _reporters(task, submission) -> list[User]:
+    return [task.executor, submission.submitted_by]
+
+
+def _evidence_reviewers(task) -> list[User]:
+    """Reviewers of the task's own direction; only when there are none, those who see everything."""
+    people = [user for user in _reviewers(task, Perm.REVIEW_EVIDENCE) if user.pk != task.executor_id]
+    return [user for user in people if user.direction_id == task.direction_id] or people
+
+
+def on_report_approved(task_id, submission_id=None):
+    task, submission = _task(task_id), _submission(submission_id)
+    by_ai = submission.decisions.filter(decision="APPROVED").last().source == "AI"
+    comment = submission.reason or task.archive.summary
+    notify(
+        [*_reporters(task, submission), task.creator],
+        kind=Notification.Kind.TASK_COMPLETED,
+        title="Hisobot tasdiqlandi, topshiriq bajarildi",
+        body=comment,
+        task=task,
+    )
+    text = approved_text(task, comment, by_ai)
+    _reply_in_group(task, f"result:{submission.pk}:APPROVED", text, submission=submission)
+    forward_to_archive(task, str(submission.pk), submission.documents.all())
+
+
+def on_report_rejected(task_id, submission_id=None):
+    task, submission = _task(task_id), _submission(submission_id)
+    notify(
+        _reporters(task, submission),
+        kind=Notification.Kind.REPORT_REJECTED,
+        title="Hisobot rad etildi",
+        body=f"Sabab: {submission.reason}",
+        task=task,
+    )
+    _reply_in_group(
+        task, f"result:{submission.pk}:REJECTED", rejected_text(task, submission.reason), submission=submission
+    )
+
+
+def on_review_required(task_id, submission_id=None):
+    task, submission = _task(task_id), _submission(submission_id)
+    notify(
+        _evidence_reviewers(task),
+        kind=Notification.Kind.REVIEW_REQUIRED,
+        title="Hisobotni qo'lda tekshirish kerak",
+        body=submission.reason,
+        task=task,
+    )
+    _reply_in_group(
+        task, f"result:{submission.pk}:MANUAL_REVIEW", manual_text(task, submission.reason), submission=submission
+    )
+
+
+def on_review_waiting(task_id, submission_id=None, reason: str = ""):
+    task = _task(task_id)
+    notify(
+        _evidence_reviewers(task),
+        kind=Notification.Kind.REVIEW_REQUIRED,
+        title="Hisobot AI navbatida turibdi",
+        body=f"{reason} Kutmasdan o'zingiz tekshirishingiz ham mumkin.",
+        task=task,
+    )
+
+
+def on_submit_problem(task_id, reason: str = ""):
+    task = _task(task_id)
+    notify([task.executor], kind=Notification.Kind.REPORT_REJECTED, title="Hisobot yuborilmadi", body=reason, task=task)
+    last = task.telegram_messages.order_by("-sent_at").first()
+    if last:
+        text = f"⚠️ <b>{_e(task.number)}</b>: hisobot hali yuborilmadi. {_e(reason)}"
+        _reply_in_group(task, f"problem:{task.pk}:{last.message_id}", text)
+
+
+def forward_to_archive(task, key: str, documents=None) -> None:
+    """Copy an approved report to the cabinet's archive group. The main archive stays on the platform."""
+    group = task.direction.archive_group
+    if group is None or group.status != TelegramGroup.Status.ACTIVE or task.is_confidential:
+        return
+    record = task.archive
+    text = "\n".join(
+        [
+            f"🗄 <b>{_e(task.number)}</b> — {_e(_short(task.title, 200))}",
+            *_place(task),
+            f"Mas'ul: {_e(task.executor.full_name)}",
+            f"Tasdiqladi: {_e(record.approved_by_name)}, {_fmt(record.approved_at)}",
+            *([f"Xulosa: {_e(_short(record.summary))}"] if record.summary else []),
+        ]
+    )
+    deliveries.queue(f"archive:{key}", group.telegram_id, {"text": text, "parse_mode": "HTML"}, task=task)
+    for document in task.current_documents() if documents is None else documents:
+        deliveries.queue(
+            f"archive:{key}:{document.pk}",
+            group.telegram_id,
+            {"caption": f"{task.number}: {document.name}"[:1000]},
+            task=task,
+            document=document,
+        )
+
+
 HANDLERS = {
+    "report_approved": on_report_approved,
+    "report_rejected": on_report_rejected,
+    "review_required": on_review_required,
+    "review_waiting": on_review_waiting,
+    "submit_problem": on_submit_problem,
     "created": on_created,
     "accepted": on_accepted,
     "submitted": on_submitted,

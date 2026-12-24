@@ -19,6 +19,9 @@ class Role(models.TextChoices):
     DEPUTY = "DEPUTY", "Hokim o'rinbosari"
     EXECUTOR = "EXECUTOR", "Ijrochi"
     ADMIN = "ADMIN", "Administrator"
+    SECTOR_HEAD = "SECTOR_HEAD", "Yo'nalish rahbari"
+    MAHALLA_HEAD = "MAHALLA_HEAD", "Mahalla raisi"
+    REVIEWER = "REVIEWER", "Tekshiruvchi xodim"
 
 
 class Perm:
@@ -49,6 +52,10 @@ class Perm:
     MANAGE_GROUPS = "MANAGE_GROUPS"
     MANAGE_SETTINGS = "MANAGE_SETTINGS"
     VIEW_SYSTEM = "VIEW_SYSTEM"
+    VIEW_UNIT_TASKS = "VIEW_UNIT_TASKS"
+    REVIEW_EVIDENCE = "REVIEW_EVIDENCE"
+    MANAGE_CABINET = "MANAGE_CABINET"
+    MANAGE_AI = "MANAGE_AI"
 
 
 @dataclass(frozen=True)
@@ -71,6 +78,11 @@ PERMISSION_GROUPS: list[tuple[str, list[PermissionInfo]]] = [
                 Perm.VIEW_DIRECTION_TASKS,
                 "O'z yo'nalishi topshiriqlarini ko'rish",
                 "Xodim biriktirilgan yo'nalishdagi barcha topshiriqlar.",
+            ),
+            PermissionInfo(
+                Perm.VIEW_UNIT_TASKS,
+                "O'z mahallasi yoki tashkiloti topshiriqlarini ko'rish",
+                "Xodim biriktirilgan mahalla va tashkilotga berilgan barcha topshiriqlar.",
             ),
         ],
     ),
@@ -100,6 +112,11 @@ PERMISSION_GROUPS: list[tuple[str, list[PermissionInfo]]] = [
             PermissionInfo(Perm.FINAL_SIGN, "Yakuniy imzo", "Topshiriqni bajarildi deb tasdiqlash, ommaviy imzolash."),
             PermissionInfo(
                 Perm.RETURN_TASK, "Tuzatishga qaytarish", "O'zi imzolaydigan bosqichda hisobotni ijrochiga qaytarish."
+            ),
+            PermissionInfo(
+                Perm.REVIEW_EVIDENCE,
+                "Hisobotlarni qo'lda tekshirish",
+                "AI ishonch bilan hal qila olmagan hisobotni tasdiqlash yoki rad etish.",
             ),
             PermissionInfo(Perm.REQUEST_EXTENSION, "Muddat uzaytirishni so'rash", "Ijrodagi topshiriq bo'yicha."),
             PermissionInfo(Perm.REVIEW_EXTENSION, "Muddat so'roviga fikr bildirish", "Birinchi bosqich ko'rigi."),
@@ -137,6 +154,14 @@ PERMISSION_GROUPS: list[tuple[str, list[PermissionInfo]]] = [
             PermissionInfo(
                 Perm.MANAGE_GROUPS, "Telegram guruhlarini boshqarish", "Yo'nalishga ulash va faollashtirish."
             ),
+            PermissionInfo(
+                Perm.MANAGE_CABINET,
+                "O'z kabinetini boshqarish",
+                "Faqat o'z yo'nalishidagi xodim, tashkilot, mahalla va Telegram guruhlarini biriktirish.",
+            ),
+            PermissionInfo(
+                Perm.MANAGE_AI, "AI sozlamalari", "Provayder, avtomatik qaror, oylik byudjet va AI xarajatlari."
+            ),
             PermissionInfo(Perm.MANAGE_SETTINGS, "Platforma sozlamalari", "Ish kunlari, bayramlar, fayl limiti."),
             PermissionInfo(Perm.VIEW_SYSTEM, "Tizim ma'lumotlari", "Versiya, yuklangan vaqt va server holati."),
         ],
@@ -160,6 +185,26 @@ SENSITIVE_PERMISSIONS = frozenset(
         Perm.MANAGE_MAHALLAS,
         Perm.MANAGE_GROUPS,
         Perm.MANAGE_SETTINGS,
+        Perm.MANAGE_CABINET,
+        Perm.MANAGE_AI,
+    }
+)
+
+# All a cabinet manager may hand out: nothing that reaches beyond the own direction.
+CABINET_GRANTABLE = frozenset(
+    {
+        Perm.VIEW_DIRECTION_TASKS,
+        Perm.VIEW_UNIT_TASKS,
+        Perm.CREATE_TASK,
+        Perm.ACCEPT_TASK,
+        Perm.SUBMIT_REPORT,
+        Perm.COMMENT,
+        Perm.REVIEW_EVIDENCE,
+        Perm.REQUEST_EXTENSION,
+        Perm.REVIEW_EXTENSION,
+        Perm.CLASSIFY_DOCUMENTS,
+        Perm.VIEW_ANALYTICS,
+        Perm.EXPORT_DATA,
     }
 )
 

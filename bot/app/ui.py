@@ -24,6 +24,10 @@ BTN_PROFILE = "👤 Profil"
 BTN_HELP = "❓ Yordam"
 BTN_CONTACT = "📱 Telefon raqamni yuborish"
 
+BTN_SUBMIT = "📤 Hisobotni yuborish"
+CB_SUBMIT = "rep:"
+CB_LINK = "lnk:"
+
 MENU_BUTTONS = {BTN_NEW_TASK, BTN_TASKS, BTN_NOTIFICATIONS, BTN_PROFILE, BTN_HELP}
 
 # Uzbekistan has no daylight saving time.
@@ -36,6 +40,11 @@ CB_CONFIRM = "new:confirm"
 STATUS_ICONS = {
     "NEW": "🆕",
     "IN_PROGRESS": "🛠",
+    "SUBMITTED": "📨",
+    "AI_PROCESSING": "🤖",
+    "MANUAL_REVIEW": "🔎",
+    "REJECTED": "❌",
+    "APPROVED": "✅",
     "DEPUTY_REVIEW": "✍️",
     "FINAL_REVIEW": "🖋",
     "COMPLETED": "✅",
@@ -217,8 +226,37 @@ HELP_TEXT = (
     "<b>Ilovada</b>: topshiriqni qabul qilish, rasm/hujjat yuklash, jonli kamera fotosi, hisobot topshirish "
     "va muddat uzaytirishni so'rash.\n\n"
     "<b>Guruhda</b>: bot yuborgan topshiriq xabariga <b>javob (reply)</b> qilib rasm yoki hujjat yuboring — "
-    "u topshiriqqa biriktiriladi. Yoki izohga topshiriq raqamini yozing (masalan, <code>T-00012</code>)."
+    "u topshiriqqa biriktiriladi. Yoki izohga topshiriq raqamini yozing (masalan, <code>T-00012</code>). "
+    f"Hamma fayl yuborilgach, <b>{BTN_SUBMIT}</b> tugmasini bosing, shunda hisobot tekshirishga ketadi."
 )
+
+
+def submit_keyboard(task_id: str) -> InlineKeyboardMarkup:
+    return inline([InlineKeyboardButton(text=BTN_SUBMIT, callback_data=f"{CB_SUBMIT}{task_id}")])
+
+
+def choose_task_keyboard(message_id: int, tasks: list[dict]) -> InlineKeyboardMarkup:
+    """The sender picks the task of a file that arrived without one."""
+    return inline(
+        *[
+            [
+                InlineKeyboardButton(
+                    text=f"{task['number']} · {task['title'][:45]}", callback_data=f"{CB_LINK}{message_id}:{task['id']}"
+                )
+            ]
+            for task in tasks[:10]
+        ]
+    )
+
+
+def attached_text(number: str, files: int, needs_submit: bool, minutes: int = 0) -> str:
+    what = f"{files} ta fayl" if files > 1 else "Fayl"
+    text = f"✅ {what} <b>{e(number)}</b> topshiriqqa biriktirildi."
+    if needs_submit:
+        text += f"\nHammasi tayyor bo'lsa, «{BTN_SUBMIT}» tugmasini bosing."
+        if minutes:
+            text += f" Bosilmasa, hisobot oxirgi fayldan {minutes} daqiqa o'tib o'zi yuboriladi."
+    return text
 
 
 def welcome_linked(user: dict) -> str:

@@ -58,6 +58,13 @@ class User(AbstractUser):
         on_delete=models.SET_NULL,
         related_name="employees",
     )
+    organization = models.ForeignKey(
+        "organization.Organization",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="employees",
+    )
     telegram_id = models.CharField(max_length=64, unique=True, null=True, blank=True)
     phone = models.CharField(max_length=32, blank=True)
     deactivated_at = models.DateTimeField("Bloklangan vaqti", null=True, blank=True, editable=False)

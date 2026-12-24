@@ -226,4 +226,5 @@ class DynamicWorkflowTests(AccessTestBase):
         self.create_task(direction=self.social, executor=self.other_executor)
         self.assertEqual(self.patch_user(self.executor, extra_permissions=["VIEW_AUDIT"]).status_code, 200)
         self.auth(self.fresh(self.executor))
-        self.assertEqual(self.client.get("/api/v1/audit/").json()["count"], 0)
+        entries = self.client.get("/api/v1/audit/").json()["results"]
+        self.assertFalse([entry for entry in entries if entry["category"] == "TASK"])

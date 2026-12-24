@@ -3,16 +3,23 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.accounts.models import User
-from apps.organization.models import Direction, Mahalla, TelegramGroup
+from apps.core.permissions import Perm, has_permission
+from apps.organization.models import Direction, Mahalla, Organization, TelegramGroup
 
 from .files import signed_url
 from .models import (
+    ArchiveRecord,
     DocumentRequirement,
     ExtensionRequest,
     InboxDocument,
+    ReviewDecision,
+    ReviewMode,
     Signature,
+    Submission,
     Task,
+    TaskBatch,
     TaskComment,
+    TaskCriterion,
     TaskDelay,
     TaskDocument,
     TimelineEvent,
@@ -110,6 +117,8 @@ class TaskListSerializer(serializers.ModelSerializer):
     group_name = serializers.CharField(source="group.name", read_only=True, default=None)
     is_overdue = serializers.BooleanField(read_only=True)
     documents_count = serializers.IntegerField(read_only=True, default=0)
+    organization_name = serializers.CharField(source="organization.name", read_only=True, default=None)
+    batch_number = serializers.CharField(source="batch.number", read_only=True, default=None)
 
     class Meta:
         model = Task
@@ -129,6 +138,12 @@ class TaskListSerializer(serializers.ModelSerializer):
             "mahalla_name",
             "group",
             "group_name",
+            "organization",
+            "organization_name",
+            "batch",
+            "batch_number",
+            "review_mode",
+            "is_confidential",
             "approval_round",
             "created_at",
             "due_at",
@@ -144,7 +159,104 @@ class TaskListSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class CriterionSerializer(serializers.ModelSerializer):
+    text = serializers.CharField(max_length=500)
+    min_files = serializers.IntegerField(min_value=1, max_value=20, default=1)
+
+    class Meta:
+        model = TaskCriterion
+        fields = ["position", "text", "evidence", "min_files"]
+        read_only_fields = ["position"]
+
+
+class ReviewDecisionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ReviewDecision
+        fields = ["id", "source", "decision", "reviewer", "reviewer_name", "comment", "created_at"]
+        read_only_fields = fields
+
+
+class SubmissionSerializer(serializers.ModelSerializer):
+    documents = serializers.PrimaryKeyRelatedField(many=True, read_only=True)
+    decisions = ReviewDecisionSerializer(many=True, read_only=True)
+    analysis = serializers.SerializerMethodField(help_text="Oxirgi muvaffaqiyatli tahlil")
+    waiting_note = serializers.SerializerMethodField(help_text="AI navbatida kutish sababi")
+
+    class Meta:
+        model = Submission
+        fields = [
+            "id",
+            "number",
+            "text",
+            "status",
+            "reason",
+            "submitted_by",
+            "submitted_by_name",
+            "channel",
+            "created_at",
+            "decided_at",
+            "documents",
+            "decisions",
+            "analysis",
+            "waiting_note",
+        ]
+        read_only_fields = fields
+
+    @extend_schema_field(dict)
+    def get_analysis(self, obj):
+        analysis = next((item for item in obj.analyses.all() if item.status == "SUCCESS"), None)
+        if analysis is None:
+            return None
+        return {
+            "id": str(analysis.pk),
+            "provider": analysis.provider,
+            "model": analysis.model,
+            "decision": analysis.decision,
+            "confidence": analysis.confidence,
+            "summary": analysis.summary,
+            "reason": analysis.reason,
+            "criteria": analysis.criteria,
+            "files": [self._file(item) for item in analysis.files],
+            "created_at": analysis.created_at,
+        }
+
+    def _file(self, item: dict) -> dict:
+        """The other task behind a duplicate is named only to people who may see all tasks."""
+        request = self.context.get("request")
+        if request and has_permission(request.user, Perm.VIEW_ALL_TASKS):
+            return item
+        hidden = {"other_task", "other_number"}
+        flags = [{key: value for key, value in flag.items() if key not in hidden} for flag in item.get("flags", [])]
+        return {**item, "flags": flags}
+
+    def get_waiting_note(self, obj) -> str:
+        job = getattr(obj, "job", None)
+        return job.note if job and job.status == "WAITING" and obj.status == "QUEUED" else ""
+
+
+class ReviewItemSerializer(SubmissionSerializer):
+    """A report with the task it belongs to, for the review queue and the AI results page."""
+
+    task = TaskListSerializer(read_only=True)
+    can_review = serializers.SerializerMethodField()
+
+    class Meta(SubmissionSerializer.Meta):
+        fields = [*SubmissionSerializer.Meta.fields, "task", "can_review"]
+        read_only_fields = fields
+
+    def get_can_review(self, obj) -> bool:
+        return obj.pk in self.context.get("reviewable", ())
+
+
+class ReviewDecideSerializer(serializers.Serializer):
+    decision = serializers.ChoiceField(choices=[("APPROVED", "Tasdiqlash"), ("REJECTED", "Rad etish")])
+    comment = serializers.CharField(required=False, allow_blank=True, default="", max_length=2000)
+
+
 class TaskDetailSerializer(TaskListSerializer):
+    criteria = CriterionSerializer(many=True, read_only=True)
+    submissions = SubmissionSerializer(many=True, read_only=True)
+    telegram_messages = serializers.SerializerMethodField()
     documents = serializers.SerializerMethodField()
     signatures = SignatureSerializer(many=True, read_only=True)
     current_signatures = serializers.SerializerMethodField()
@@ -164,9 +276,27 @@ class TaskDetailSerializer(TaskListSerializer):
             "timeline",
             "comments",
             "delays",
+            "criteria",
+            "submissions",
+            "telegram_messages",
             "updated_at",
         ]
         read_only_fields = fields
+
+    @extend_schema_field(serializers.ListField(child=serializers.DictField()))
+    def get_telegram_messages(self, obj):
+        return [
+            {
+                "chat_id": item.chat_id,
+                "message_id": item.message_id,
+                "user_id": item.telegram_user_id,
+                "sender_name": item.sender_name,
+                "kind": item.kind,
+                "document": str(item.document_id) if item.document_id else None,
+                "sent_at": item.sent_at,
+            }
+            for item in obj.telegram_messages.all()
+        ]
 
     @extend_schema_field(TaskDocumentSerializer(many=True))
     def get_documents(self, obj):
@@ -179,15 +309,18 @@ class TaskDetailSerializer(TaskListSerializer):
         return SignatureSerializer(obj.current_signatures(), many=True).data
 
 
-class TaskCreateSerializer(serializers.Serializer):
+class TaskCommonSerializer(serializers.Serializer):
     title = serializers.CharField(max_length=500)
     description = serializers.CharField()
     direction = serializers.PrimaryKeyRelatedField(queryset=Direction.objects.all())
-    executor = serializers.PrimaryKeyRelatedField(queryset=User.objects.filter(is_active=True))
     group = serializers.PrimaryKeyRelatedField(queryset=TelegramGroup.objects.all(), required=False, allow_null=True)
-    mahalla = serializers.PrimaryKeyRelatedField(queryset=Mahalla.objects.all(), required=False, allow_null=True)
     due_at = serializers.DateTimeField()
     requirement = serializers.ChoiceField(choices=DocumentRequirement.choices)
+    review_mode = serializers.ChoiceField(
+        choices=ReviewMode.choices, required=False, help_text="Berilmasa: AI yoqilgan bo'lsa AI, aks holda imzo"
+    )
+    is_confidential = serializers.BooleanField(default=False)
+    criteria = CriterionSerializer(many=True, required=False, max_length=20)
 
     def validate_title(self, value):
         if not value.strip():
@@ -198,6 +331,109 @@ class TaskCreateSerializer(serializers.Serializer):
         if not value.strip():
             raise serializers.ValidationError("Tavsifni kiriting.")
         return value
+
+
+class TaskCreateSerializer(TaskCommonSerializer):
+    executor = serializers.PrimaryKeyRelatedField(queryset=User.objects.filter(is_active=True))
+    mahalla = serializers.PrimaryKeyRelatedField(queryset=Mahalla.objects.all(), required=False, allow_null=True)
+    organization = serializers.PrimaryKeyRelatedField(
+        queryset=Organization.objects.all(), required=False, allow_null=True
+    )
+
+
+class BatchCreateSerializer(TaskCommonSerializer):
+    mahallas = serializers.PrimaryKeyRelatedField(
+        queryset=Mahalla.objects.filter(active=True).select_related("manager"), many=True, required=False
+    )
+    organizations = serializers.PrimaryKeyRelatedField(
+        queryset=Organization.objects.filter(active=True).select_related("head"), many=True, required=False
+    )
+
+
+class TaskBatchSerializer(serializers.ModelSerializer):
+    creator_name = serializers.CharField(source="creator.full_name", read_only=True)
+    direction_name = serializers.CharField(source="direction.name", read_only=True)
+    total = serializers.IntegerField(read_only=True)
+    completed = serializers.IntegerField(read_only=True)
+    in_review = serializers.IntegerField(read_only=True)
+    rejected = serializers.IntegerField(read_only=True)
+    overdue = serializers.IntegerField(read_only=True)
+    percent = serializers.SerializerMethodField()
+
+    class Meta:
+        model = TaskBatch
+        fields = [
+            "id",
+            "number",
+            "title",
+            "description",
+            "creator_name",
+            "direction",
+            "direction_name",
+            "due_at",
+            "created_at",
+            "total",
+            "completed",
+            "in_review",
+            "rejected",
+            "overdue",
+            "percent",
+        ]
+        read_only_fields = fields
+
+    def get_percent(self, obj) -> float:
+        return round(obj.completed * 100 / obj.total, 1) if obj.total else 0.0
+
+
+class ArchiveRecordSerializer(serializers.ModelSerializer):
+    number = serializers.CharField(source="task.number", read_only=True)
+    title = serializers.CharField(source="task.title", read_only=True)
+    direction_name = serializers.CharField(source="direction.name", read_only=True)
+    mahalla_name = serializers.CharField(source="task.mahalla.name", read_only=True, default=None)
+    organization_name = serializers.CharField(source="task.organization.name", read_only=True, default=None)
+    executor_name = serializers.CharField(source="task.executor.full_name", read_only=True)
+
+    class Meta:
+        model = ArchiveRecord
+        fields = [
+            "id",
+            "task",
+            "number",
+            "title",
+            "direction",
+            "direction_name",
+            "mahalla_name",
+            "organization_name",
+            "executor_name",
+            "approved_by_name",
+            "source",
+            "approved_at",
+            "summary",
+        ]
+        read_only_fields = fields
+
+
+class ArchiveDetailSerializer(ArchiveRecordSerializer):
+    snapshot = serializers.SerializerMethodField()
+
+    class Meta(ArchiveRecordSerializer.Meta):
+        fields = [*ArchiveRecordSerializer.Meta.fields, "snapshot"]
+        read_only_fields = fields
+
+    @extend_schema_field(dict)
+    def get_snapshot(self, obj):
+        snapshot = dict(obj.snapshot)
+        request = self.context.get("request")
+        snapshot["files"] = [
+            {**item, "url": signed_url(request, "doc", item["id"])} for item in snapshot.get("files", [])
+        ]
+        if snapshot.get("ai"):
+            cleaner = SubmissionSerializer(context=self.context)
+            snapshot["ai"] = {
+                **snapshot["ai"],
+                "files": [cleaner._file(item) for item in snapshot["ai"].get("files", [])],
+            }
+        return snapshot
 
 
 class ReasonSerializer(serializers.Serializer):
@@ -326,6 +562,10 @@ class InboxReceiveSerializer(serializers.Serializer):
     sender_name = serializers.CharField()
     sender_telegram_id = serializers.CharField(required=False, allow_blank=True, default="")
     group_telegram_id = serializers.CharField(required=False, allow_blank=True, default="")
+    message_id = serializers.IntegerField(required=False, allow_null=True, default=None)
+    media_group_id = serializers.CharField(required=False, allow_blank=True, default="", max_length=64)
+    caption = serializers.CharField(required=False, allow_blank=True, default="")
+    sent_at = serializers.DateTimeField(required=False)
     direction = serializers.PrimaryKeyRelatedField(queryset=Direction.objects.all(), required=False)
 
     def validate(self, attrs):

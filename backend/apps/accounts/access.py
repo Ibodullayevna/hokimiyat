@@ -3,6 +3,7 @@
 from apps.core.exceptions import WorkflowError, WorkflowForbidden
 from apps.core.permissions import (
     ALL_PERMISSIONS,
+    CABINET_GRANTABLE,
     LOCKED_PERMISSIONS,
     SENSITIVE_PERMISSIONS,
     Perm,
@@ -24,6 +25,14 @@ def _exceeds(actor: User, permissions) -> bool:
 
 def ensure_can_manage(actor: User, target: User) -> None:
     """Editing an account (phone, Telegram, password) is as good as owning it."""
+    if target.pk != actor.pk and not has_permission(actor, Perm.MANAGE_USERS):
+        # Cabinet manager: only ordinary staff of the own cabinet.
+        from apps.organization.scope import managed_direction
+
+        if target.direction_id != managed_direction(actor).pk:
+            raise WorkflowForbidden("Bu xodim sizning kabinetingizga biriktirilmagan.")
+        if effective_permissions(target) - CABINET_GRANTABLE:
+            raise WorkflowForbidden("Bu xodimning vakolatlari kabinetingiz doirasidan keng.")
     if target.pk != actor.pk and _exceeds(actor, effective_permissions(target)):
         raise WorkflowForbidden(
             "Bu xodimning vakolatlari yuqori. Uni faqat rollarni boshqaruvchi administrator o'zgartiradi."
@@ -60,6 +69,8 @@ def check_user_change(actor: User, attrs: dict, target: User | None = None) -> N
             after.get("extra_permissions"),
             after.get("denied_permissions"),
         )
+        if not has_permission(actor, Perm.MANAGE_USERS) and granted - CABINET_GRANTABLE:
+            raise WorkflowForbidden("Bu rol vakolatlari kabinetingiz doirasidan keng. Uni administrator beradi.")
         if _exceeds(actor, granted):
             raise WorkflowForbidden("Bu rolni berishga ruxsatingiz yo'q: unda boshqaruv yoki imzo vakolatlari bor.")
 

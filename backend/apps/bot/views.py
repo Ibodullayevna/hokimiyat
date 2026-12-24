@@ -1,5 +1,7 @@
 import re
 
+from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
@@ -9,23 +11,38 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 
 from apps.accounts.models import User
-from apps.core.exceptions import WorkflowError
+from apps.ai.models import AISettings
+from apps.core.exceptions import WorkflowError, WorkflowForbidden
 from apps.core.permissions import IsTelegramBot, Perm, users_with_permission
 from apps.organization.models import TelegramGroup
+from apps.tasks import review
 from apps.tasks import services as task_services
-from apps.tasks.models import CLOSED_STATUSES, DocumentRequirement, Task
+from apps.tasks.models import (
+    CLOSED_STATUSES,
+    EXECUTION_STATUSES,
+    DocumentChannel,
+    DocumentRequirement,
+    ReviewMode,
+    Task,
+    TaskStatus,
+)
 from apps.tasks.serializers import TaskDocumentSerializer
 
-from .models import Notification, TaskGroupMessage, TelegramGroupMember
+from . import messages
+from .models import Notification, TaskGroupMessage, TelegramGroupMember, TelegramMessage
 from .serializers import (
     BotGroupSerializer,
     BotTaskCreateSerializer,
     BotTaskOptionsSerializer,
     BotTaskSerializer,
     BotUserSerializer,
+    GroupChatSerializer,
+    GroupLinkSerializer,
     GroupMemberSerializer,
     GroupMemberSyncSerializer,
+    GroupSubmitSerializer,
     GroupSyncSerializer,
+    GroupTextSerializer,
     GroupUploadResultSerializer,
     GroupUploadSerializer,
     NotificationSerializer,
@@ -175,40 +192,185 @@ class GroupUploadView(BotView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        task = self._find_task(data)
-        document = task_services.upload_group_document(
-            task,
-            data["file"],
-            sender_telegram_id=data["sender_telegram_id"],
-            sender_name=data["sender_name"],
-            chat_id=data["chat_id"],
-        )
-        body = {
-            "task_id": task.pk,
-            "task_number": task.number,
-            "document": TaskDocumentSerializer(document, context={"request": request}).data,
-        }
-        return Response(body, status=status.HTTP_201_CREATED)
+        known = messages.seen(data["chat_id"], data["message_id"])
+        if known and known.document:
+            return Response(_upload_result(known.task, known.document, request), status=status.HTTP_200_OK)
+        task = _find_task(data)
+        with transaction.atomic():
+            document = task_services.upload_group_document(
+                task,
+                data["file"],
+                sender_telegram_id=data["sender_telegram_id"],
+                sender_name=data["sender_name"],
+                chat_id=data["chat_id"],
+            )
+            messages.log_message(
+                chat_id=data["chat_id"],
+                message_id=data["message_id"],
+                sender_id=data["sender_telegram_id"],
+                sender_name=data["sender_name"],
+                media_group_id=data["media_group_id"],
+                text=data["caption"],
+                sent_at=data.get("sent_at"),
+                task=task,
+                document=document,
+            )
+        return Response(_upload_result(task, document, request), status=status.HTTP_201_CREATED)
 
-    def _find_task(self, data) -> Task:
-        if data.get("reply_to_message_id"):
-            message = (
-                TaskGroupMessage.objects.select_related("task__group")
-                .filter(chat_id=data["chat_id"], message_id=data["reply_to_message_id"])
-                .first()
-            )
-            if message:
+
+def _find_task(data) -> Task:
+    """By the message replied to, or by the number in the text. The bot never guesses."""
+    if data.get("reply_to_message_id"):
+        reply = {"chat_id": data["chat_id"], "message_id": data["reply_to_message_id"]}
+        for model in (TaskGroupMessage, TelegramMessage):
+            message = model.objects.select_related("task__group").filter(**reply).first()
+            if message and message.task:
                 return message.task
-        match = TASK_NUMBER_RE.search(data.get("task_number") or "")
-        if match:
-            task = (
-                Task.objects.select_related("group")
-                .filter(number=match.group(0).upper(), group__telegram_id=data["chat_id"])
-                .first()
-            )
-            if task:
-                return task
-        raise WorkflowError("Topshiriq topilmadi. Rasmni topshiriq xabariga javob (reply) qilib yuboring.", 404)
+    match = TASK_NUMBER_RE.search(data.get("task_number") or "")
+    if match:
+        task = (
+            Task.objects.select_related("group")
+            .filter(number=match.group(0).upper(), group__telegram_id=data["chat_id"])
+            .first()
+        )
+        if task:
+            return task
+    raise WorkflowError("Topshiriq topilmadi. Rasmni topshiriq xabariga javob (reply) qilib yuboring.", 404)
+
+
+def _upload_result(task: Task, document, request) -> dict:
+    task.refresh_from_db()
+    return {
+        "task_id": task.pk,
+        "task_number": task.number,
+        "document": TaskDocumentSerializer(document, context={"request": request}).data,
+        "needs_submit": task.review_mode == ReviewMode.AI and task.status in EXECUTION_STATUSES,
+        "auto_submit_minutes": AISettings.load().auto_submit_minutes if task.auto_submit_at else 0,
+    }
+
+
+def _group_task(chat_id: str, task_id) -> Task:
+    """A task of this very group: a button pressed in one chat cannot touch another group's task."""
+    return get_object_or_404(Task.objects.select_related("group"), pk=task_id, group__telegram_id=chat_id)
+
+
+def _open_group_tasks(chat_id: str):
+    return Task.objects.filter(group__telegram_id=chat_id, group__status=TelegramGroup.Status.ACTIVE).filter(
+        Q(status__in=EXECUTION_STATUSES) | Q(status=TaskStatus.NEW, review_mode=ReviewMode.AI)
+    )
+
+
+@extend_schema(
+    tags=["bot"],
+    request=GroupTextSerializer,
+    responses={200: dict},
+    summary="Guruhdagi matnli hisobot (topshiriq xabariga javob) (X-Bot-Secret)",
+    auth=[],
+)
+class GroupTextView(BotView):
+    serializer_class = GroupTextSerializer
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        if not messages.seen(data["chat_id"], data["message_id"]):
+            task = _find_task(data)
+            with transaction.atomic():
+                task_services.add_group_text(
+                    task, data["text"], chat_id=data["chat_id"], sender_telegram_id=data["sender_telegram_id"]
+                )
+                messages.log_message(
+                    chat_id=data["chat_id"],
+                    message_id=data["message_id"],
+                    sender_id=data["sender_telegram_id"],
+                    sender_name=data["sender_name"],
+                    text=data["text"],
+                    sent_at=data.get("sent_at"),
+                    task=task,
+                )
+        task = messages.seen(data["chat_id"], data["message_id"]).task
+        return Response({"task_id": str(task.pk), "task_number": task.number, "needs_submit": True})
+
+
+@extend_schema(
+    tags=["bot"],
+    request=GroupChatSerializer,
+    responses=BotTaskSerializer(many=True),
+    summary="Guruhning ochiq topshiriqlari: qaysi biriga tegishli deb so'rash uchun (X-Bot-Secret)",
+    auth=[],
+)
+class GroupOpenTasksView(BotView):
+    serializer_class = GroupChatSerializer
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        tasks = _open_group_tasks(serializer.validated_data["chat_id"]).order_by("due_at")[:20]
+        return Response(BotTaskSerializer(tasks, many=True).data)
+
+
+@extend_schema(
+    tags=["bot"],
+    request=GroupLinkSerializer,
+    responses={200: dict},
+    summary="Topshirig'i aniq bo'lmagan faylni tanlangan topshiriqqa bog'lash (X-Bot-Secret)",
+    auth=[],
+)
+class GroupLinkView(BotView):
+    serializer_class = GroupLinkSerializer
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        task = _group_task(data["chat_id"], data["task"])
+        source = get_object_or_404(TelegramMessage, chat_id=data["chat_id"], message_id=data["message_id"])
+        if source.telegram_user_id != data["telegram_id"]:
+            raise WorkflowForbidden("Topshiriqni faylni yuborgan kishi tanlaydi.")
+        album = TelegramMessage.objects.filter(chat_id=data["chat_id"], task=None, inbox_document__isnull=False)
+        if source.media_group_id:
+            album = album.filter(media_group_id=source.media_group_id, telegram_user_id=data["telegram_id"])
+        else:
+            album = album.filter(pk=source.pk)
+        count = 0
+        for message in album.select_related("inbox_document"):
+            if message.inbox_document.attached_task_id is None:
+                task_services.attach_from_group(message.inbox_document, task, sender_telegram_id=data["telegram_id"])
+                count += 1
+        task.refresh_from_db()
+        return Response(
+            {
+                "task_id": str(task.pk),
+                "task_number": task.number,
+                "files": count,
+                "needs_submit": task.review_mode == ReviewMode.AI and task.status in EXECUTION_STATUSES,
+            }
+        )
+
+
+@extend_schema(
+    tags=["bot"],
+    request=GroupSubmitSerializer,
+    responses=BotTaskSerializer,
+    summary="«Hisobotni yuborish» tugmasi (X-Bot-Secret)",
+    auth=[],
+)
+class GroupSubmitView(BotView):
+    serializer_class = GroupSubmitSerializer
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        task = _group_task(data["chat_id"], data["task"])
+        user = User.objects.filter(telegram_id=data["telegram_id"], is_active=True).first()
+        if user is None:
+            # Someone without a profile may send the report only if they contributed to it.
+            if not task.telegram_messages.filter(telegram_user_id=data["telegram_id"]).exists():
+                raise WorkflowForbidden("Hisobotni fayl yuborgan a'zo yoki mas'ul ijrochi yuboradi.")
+        task = review.submit(user, task, channel=DocumentChannel.TELEGRAM, sender_name=data["full_name"])
+        return Response(BotTaskSerializer(task).data)
 
 
 @extend_schema(

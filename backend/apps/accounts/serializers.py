@@ -94,6 +94,7 @@ class UserSerializer(serializers.ModelSerializer):
     can_execute = serializers.SerializerMethodField(help_text="Topshiriq berish mumkin (ACCEPT_TASK)")
     direction_name = serializers.CharField(source="direction.name", read_only=True, default=None)
     mahalla_name = serializers.CharField(source="mahalla.name", read_only=True, default=None)
+    organization_name = serializers.CharField(source="organization.name", read_only=True, default=None)
     active = serializers.BooleanField(source="is_active", required=False)
     blocked = serializers.BooleanField(
         source="is_blocked",
@@ -118,6 +119,8 @@ class UserSerializer(serializers.ModelSerializer):
             "direction_name",
             "mahalla",
             "mahalla_name",
+            "organization",
+            "organization_name",
             "telegram_id",
             "phone",
             "active",
@@ -126,6 +129,24 @@ class UserSerializer(serializers.ModelSerializer):
             "date_joined",
         ]
         read_only_fields = ["id", "last_login", "date_joined"]
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        cabinet = self.context.get("cabinet_ids")
+        if cabinet is not None and instance.direction_id not in cabinet and instance.pk != self.context["viewer_id"]:
+            # Head of a shared mahalla/organization from another cabinet: the name is enough to assign a task.
+            data.update(
+                phone="",
+                telegram_id=None,
+                username="",
+                direction=None,
+                direction_name=None,
+                last_login=None,
+                date_joined=None,
+                extra_permissions=[],
+                denied_permissions=[],
+            )
+        return data
 
     def _roles(self) -> dict[str, AccessRole]:
         # One query per response, however many employees are listed.
@@ -373,6 +394,12 @@ class RegistrationRequestSerializer(serializers.ModelSerializer):
             "created_at",
         ]
         read_only_fields = ["id", "status", "employee", "processed_at", "created_at"]
+
+
+class StaffAttachSerializer(serializers.Serializer):
+    phone = PhoneField()
+    role = serializers.CharField(required=False)
+    position = serializers.CharField(max_length=255, required=False)
 
 
 class RegistrationApproveSerializer(serializers.Serializer):

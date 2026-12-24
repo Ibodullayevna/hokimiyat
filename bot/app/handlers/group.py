@@ -1,11 +1,12 @@
 """Groups: registration when the bot is added, member tracking, photos/documents → tasks."""
 
+import asyncio
 import logging
 import time
 
 from aiogram import Bot, F, Router
 from aiogram.filters import Command
-from aiogram.types import ChatMemberUpdated, Message, ReactionTypeEmoji
+from aiogram.types import CallbackQuery, ChatMemberUpdated, Message, ReactionTypeEmoji
 
 from .. import ui
 from ..api import ApiError, BackendApi
@@ -17,11 +18,16 @@ GROUP_TYPES = {"group", "supergroup"}
 ACTIVE_STATUSES = {"member", "administrator", "creator", "restricted"}
 MAX_DOWNLOAD = 20 * 1024 * 1024  # Bot API getFile limit
 
+ALBUM_WAIT = 3.0  # seconds to collect the files of one album before answering
+MIN_REPORT_TEXT = 10  # shorter replies ("Xo'p") are not a report
+
 router = Router(name="group")
 router.message.filter(F.chat.type.in_(GROUP_TYPES))
+router.callback_query.filter(F.message.chat.type.in_(GROUP_TYPES))
 
 _seen_members: dict[tuple[int, int], float] = {}
 _album_numbers: dict[str, str] = {}
+_album_files: dict[tuple[int, str], int] = {}
 
 
 async def track_member(message: Message, api: BackendApi, config: Config) -> None:
@@ -130,7 +136,7 @@ async def chat_id(message: Message, api: BackendApi, config: Config):
 # ---------------------------------------------------------------------------
 # Photos and documents
 # ---------------------------------------------------------------------------
-@router.message(F.photo | F.document)
+@router.message(F.photo | F.document | F.video)
 async def media(message: Message, bot: Bot, api: BackendApi, config: Config):
     await track_member(message, api, config)
 
@@ -146,8 +152,7 @@ async def media(message: Message, bot: Bot, api: BackendApi, config: Config):
     reply = message.reply_to_message
     reply_to_bot = bool(reply and reply.from_user and reply.from_user.id == bot.id)
     if not reply_to_bot and not task_number:
-        if message.document:
-            await _to_inbox(message, bot, api)
+        await _ask_task(message, bot, api)
         return
 
     upload = await _download(message, bot)
@@ -162,19 +167,58 @@ async def media(message: Message, bot: Bot, api: BackendApi, config: Config):
             filename=filename,
             content=content,
             content_type=content_type,
+            message=_message_data(message),
             reply_to_message_id=reply.message_id if reply_to_bot else None,
             task_number=task_number,
         )
     except ApiError as exc:
         await message.reply(f"⚠️ {ui.e(exc.message)}")
         return
-    await message.reply(f"✅ <b>{ui.e(result['task_number'])}</b> topshiriqqa biriktirildi.")
+    files = await _album_size(message)
+    if not files:
+        return
+    needs_submit = bool(result.get("needs_submit"))
+    await message.reply(
+        ui.attached_text(result["task_number"], files, needs_submit, result.get("auto_submit_minutes", 0)),
+        reply_markup=ui.submit_keyboard(result["task_id"]) if needs_submit else None,
+    )
+
+
+def _message_data(message: Message) -> dict:
+    return {
+        "message_id": message.message_id,
+        "media_group_id": message.media_group_id or "",
+        "caption": message.caption or "",
+        "sent_at": message.date.isoformat(),
+    }
+
+
+async def _album_size(message: Message) -> int:
+    """How many files to mention in the answer. An album gets one answer: the other files return 0."""
+    album = message.media_group_id
+    if not album:
+        return 1
+    key = (message.chat.id, album)
+    if key in _album_files:
+        _album_files[key] += 1
+        return 0
+    if len(_album_files) > 500:
+        _album_files.clear()
+    _album_files[key] = 1
+    await asyncio.sleep(ALBUM_WAIT)
+    return _album_files.get(key, 1)
 
 
 async def _download(message: Message, bot: Bot) -> tuple[str, bytes, str] | None:
+    chat = str(message.chat.id).replace("-", "")
     if message.photo:
         item = message.photo[-1]  # largest size
-        filename, content_type = f"foto_{message.chat.id}_{message.message_id}.jpg".replace("-", ""), "image/jpeg"
+        filename, content_type = f"foto_{chat}_{message.message_id}.jpg", "image/jpeg"
+    elif message.video:
+        item = message.video
+        content_type = item.mime_type or "video/mp4"
+        extension = "mov" if content_type == "video/quicktime" else "mp4"
+        filename = f"video_{chat}_{message.message_id}.{extension}"
     else:
         item = message.document
         filename = item.file_name or f"fayl_{message.message_id}"
@@ -186,8 +230,16 @@ async def _download(message: Message, bot: Bot) -> tuple[str, bytes, str] | None
     return filename, buffer.read(), content_type
 
 
-async def _to_inbox(message: Message, bot: Bot, api: BackendApi) -> None:
-    """Documents not addressed to a task go to the "unclassified" inbox of the group's direction."""
+async def _ask_task(message: Message, bot: Bot, api: BackendApi) -> None:
+    """The file names no task. The bot never guesses: it keeps the file and lets the sender choose."""
+    try:
+        tasks = await api.open_tasks(message.chat.id)
+    except ApiError as exc:
+        logger.info("Ochiq topshiriqlar olinmadi (%s): %s", message.chat.id, exc.message)
+        tasks = []
+    # Documents were always kept in the inbox; ordinary group photos matter only when a report is awaited.
+    if not message.document and not any(task.get("review_mode") == "AI" for task in tasks):
+        return
     upload = await _download(message, bot)
     if upload is None:
         return
@@ -200,14 +252,91 @@ async def _to_inbox(message: Message, bot: Bot, api: BackendApi) -> None:
             filename=filename,
             content=content,
             content_type=content_type,
+            message=_message_data(message),
         )
     except ApiError as exc:
-        logger.info("Hujjat inboxga tushmadi (%s): %s", message.chat.id, exc.message)
+        logger.info("Fayl inboxga tushmadi (%s): %s", message.chat.id, exc.message)
+        return
+    if tasks:
+        if await _album_size(message):
+            await message.reply(
+                "❓ Bu fayl qaysi topshiriqqa tegishli? Pastdan tanlang.",
+                reply_markup=ui.choose_task_keyboard(message.message_id, tasks),
+            )
         return
     try:
         await message.react([ReactionTypeEmoji(emoji="👌")])
     except Exception:  # noqa: BLE001 — reactions may be disabled in the group
         pass
+
+
+# ---------------------------------------------------------------------------
+# Report buttons and text
+# ---------------------------------------------------------------------------
+@router.callback_query(F.data.startswith(ui.CB_LINK))
+async def link_file(callback: CallbackQuery, api: BackendApi):
+    message_id, _, task_id = callback.data.removeprefix(ui.CB_LINK).partition(":")
+    if callback.message is None or not message_id.isdigit():
+        await callback.answer("Xabar eskirgan.", show_alert=True)
+        return
+    try:
+        result = await api.link_files(callback.message.chat.id, int(message_id), callback.from_user.id, task_id)
+    except ApiError as exc:
+        await callback.answer(exc.message[:200], show_alert=True)
+        return
+    needs_submit = bool(result.get("needs_submit"))
+    await callback.message.edit_text(
+        ui.attached_text(result["task_number"], result["files"], needs_submit),
+        reply_markup=ui.submit_keyboard(result["task_id"]) if needs_submit else None,
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith(ui.CB_SUBMIT))
+async def submit_report(callback: CallbackQuery, api: BackendApi):
+    if callback.message is None:
+        await callback.answer("Xabar eskirgan.", show_alert=True)
+        return
+    task_id = callback.data.removeprefix(ui.CB_SUBMIT)
+    try:
+        task = await api.submit_report(
+            callback.message.chat.id, callback.from_user.id, ui.display_name(callback.from_user), task_id
+        )
+    except ApiError as exc:
+        await callback.answer(exc.message[:200], show_alert=True)
+        return
+    await callback.answer("Hisobot yuborildi.")
+    await callback.message.answer(
+        f"📨 <b>{ui.e(task['number'])}</b> bo'yicha hisobot tekshirishga yuborildi. Natija shu guruhga yoziladi."
+    )
+
+
+@router.message(F.text & F.reply_to_message)
+async def text_report(message: Message, bot: Bot, api: BackendApi, config: Config):
+    """A text reply to a task post is part of the report; other talk is ignored."""
+    await track_member(message, api, config)
+    reply = message.reply_to_message
+    if not reply.from_user or reply.from_user.id != bot.id or message.text.startswith("/"):
+        return
+    if len(message.text.strip()) < MIN_REPORT_TEXT:
+        return
+    try:
+        result = await api.group_text(
+            chat_id=str(message.chat.id),
+            message_id=message.message_id,
+            reply_to_message_id=reply.message_id,
+            sender_telegram_id=str(message.from_user.id),
+            sender_name=ui.display_name(message.from_user),
+            text=message.text,
+            sent_at=message.date.isoformat(),
+        )
+    except ApiError as exc:
+        logger.info("Matn hisobotga qo'shilmadi (%s): %s", message.chat.id, exc.message)
+        return
+    await message.reply(
+        f"✍️ Matn <b>{ui.e(result['task_number'])}</b> hisobotiga qo'shildi.",
+        reply_markup=ui.submit_keyboard(result["task_id"]),
+    )
 
 
 @router.message()

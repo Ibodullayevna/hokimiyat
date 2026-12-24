@@ -75,12 +75,49 @@ class GroupUploadSerializer(serializers.Serializer):
     sender_telegram_id = serializers.CharField(max_length=64)
     sender_name = serializers.CharField(max_length=255, allow_blank=True, default="")
     file = serializers.FileField()
+    message_id = serializers.IntegerField(required=False, allow_null=True, default=None)
+    media_group_id = serializers.CharField(required=False, allow_blank=True, default="", max_length=64)
+    caption = serializers.CharField(required=False, allow_blank=True, default="")
+    sent_at = serializers.DateTimeField(required=False)
 
 
 class GroupUploadResultSerializer(serializers.Serializer):
     task_id = serializers.UUIDField()
     task_number = serializers.CharField()
     document = TaskDocumentSerializer()
+    needs_submit = serializers.BooleanField(help_text="true — «Hisobotni yuborish» tugmasi ko'rsatiladi")
+    auto_submit_minutes = serializers.IntegerField()
+
+
+class GroupTextSerializer(serializers.Serializer):
+    chat_id = serializers.CharField(max_length=64)
+    message_id = serializers.IntegerField()
+    reply_to_message_id = serializers.IntegerField(required=False, allow_null=True)
+    task_number = serializers.CharField(max_length=16, required=False, allow_blank=True, default="")
+    sender_telegram_id = serializers.CharField(max_length=64)
+    sender_name = serializers.CharField(max_length=255, allow_blank=True, default="")
+    text = serializers.CharField(max_length=4096)
+    sent_at = serializers.DateTimeField(required=False)
+
+
+class GroupChatSerializer(serializers.Serializer):
+    chat_id = serializers.CharField(max_length=64)
+
+
+class GroupLinkSerializer(serializers.Serializer):
+    """Link stored messages to the task chosen with a button."""
+
+    chat_id = serializers.CharField(max_length=64)
+    message_id = serializers.IntegerField(help_text="Tugma chiqarilgan fayl xabari")
+    telegram_id = serializers.CharField(max_length=64)
+    task = serializers.UUIDField()
+
+
+class GroupSubmitSerializer(serializers.Serializer):
+    chat_id = serializers.CharField(max_length=64)
+    telegram_id = serializers.CharField(max_length=64)
+    full_name = serializers.CharField(max_length=255, allow_blank=True, default="")
+    task = serializers.UUIDField()
 
 
 class BotTaskSerializer(serializers.Serializer):
@@ -91,6 +128,7 @@ class BotTaskSerializer(serializers.Serializer):
     status_label = serializers.CharField(source="get_status_display")
     due_at = serializers.DateTimeField()
     is_overdue = serializers.BooleanField()
+    review_mode = serializers.CharField()
 
 
 class BotUserSerializer(serializers.Serializer):

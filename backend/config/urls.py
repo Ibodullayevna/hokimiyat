@@ -20,19 +20,25 @@ from apps.accounts.views import (
     UserViewSet,
     VerifyView,
 )
+from apps.ai.views import AIReportViewSet, AISettingsView, AIUsageView
 from apps.audit.views import AuditEntryViewSet
 from apps.bot.views import (
     BotTaskCreateView,
     BotTaskOptionsView,
     BotUserView,
+    GroupLinkView,
     GroupMemberSyncView,
+    GroupOpenTasksView,
+    GroupSubmitView,
     GroupSyncView,
+    GroupTextView,
     GroupUploadView,
     NotificationViewSet,
 )
 from apps.core.views import HealthView, PlatformSettingsView, SystemInfoView
-from apps.organization.views import DirectionViewSet, MahallaViewSet, TelegramGroupViewSet
+from apps.organization.views import DirectionViewSet, MahallaViewSet, OrganizationViewSet, TelegramGroupViewSet
 from apps.tasks.files import FileDownloadView
+from apps.tasks.review_views import ArchiveViewSet, StatsView, SubmissionViewSet, TaskBatchViewSet
 from apps.tasks.views import DashboardView, ExtensionRequestViewSet, InboxDocumentViewSet, TaskViewSet
 
 router = DefaultRouter()
@@ -42,6 +48,11 @@ router.register("delegations", DelegationViewSet, basename="delegation")
 router.register("registration-requests", RegistrationRequestViewSet, basename="registration-request")
 router.register("directions", DirectionViewSet, basename="direction")
 router.register("mahallas", MahallaViewSet, basename="mahalla")
+router.register("organizations", OrganizationViewSet, basename="organization")
+router.register("batches", TaskBatchViewSet, basename="batch")
+router.register("submissions", SubmissionViewSet, basename="submission")
+router.register("archive", ArchiveViewSet, basename="archive")
+router.register("reports", AIReportViewSet, basename="report")
 router.register("groups", TelegramGroupViewSet, basename="group")
 router.register("tasks", TaskViewSet, basename="task")
 router.register("extension-requests", ExtensionRequestViewSet, basename="extension-request")
@@ -66,6 +77,10 @@ bot_patterns = [
     path("groups/sync/", GroupSyncView.as_view(), name="bot-group-sync"),
     path("groups/members/", GroupMemberSyncView.as_view(), name="bot-group-member"),
     path("groups/upload/", GroupUploadView.as_view(), name="bot-group-upload"),
+    path("groups/text/", GroupTextView.as_view(), name="bot-group-text"),
+    path("groups/open-tasks/", GroupOpenTasksView.as_view(), name="bot-group-open-tasks"),
+    path("groups/link/", GroupLinkView.as_view(), name="bot-group-link"),
+    path("groups/submit/", GroupSubmitView.as_view(), name="bot-group-submit"),
     path("tasks/", BotTaskCreateView.as_view(), name="bot-task-create"),
     path("users/<str:telegram_id>/task-options/", BotTaskOptionsView.as_view(), name="bot-task-options"),
     path("users/<str:telegram_id>/", BotUserView.as_view(), name="bot-user"),
@@ -75,6 +90,9 @@ api_v1 = [
     path("auth/", include(auth_patterns)),
     path("bot/", include(bot_patterns)),
     path("dashboard/", DashboardView.as_view(), name="dashboard"),
+    path("stats/", StatsView.as_view(), name="stats"),
+    path("ai/settings/", AISettingsView.as_view(), name="ai-settings"),
+    path("ai/usage/", AIUsageView.as_view(), name="ai-usage"),
     path("settings/", PlatformSettingsView.as_view(), name="settings"),
     path("permissions/", PermissionCatalogueView.as_view(), name="permissions"),
     path("system/info/", SystemInfoView.as_view(), name="system-info"),

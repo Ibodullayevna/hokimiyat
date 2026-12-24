@@ -30,6 +30,13 @@ def error_message(body: Any) -> str:
     return "Xatolik yuz berdi."
 
 
+def _add_message(form: aiohttp.FormData, message: dict) -> None:
+    """Telegram message data (id, album, caption, time) sent along with a file."""
+    for key, value in message.items():
+        if value:
+            form.add_field(key, str(value))
+
+
 class BackendApi:
     def __init__(self, base_url: str, secret: str):
         self.base_url = base_url
@@ -123,10 +130,12 @@ class BackendApi:
         filename: str,
         content: bytes,
         content_type: str,
+        message: dict,
         reply_to_message_id: int | None = None,
         task_number: str = "",
     ) -> dict:
         form = aiohttp.FormData()
+        _add_message(form, message)
         form.add_field("chat_id", str(chat_id))
         form.add_field("sender_telegram_id", str(sender_id))
         form.add_field("sender_name", sender_name)
@@ -137,11 +146,50 @@ class BackendApi:
         return await self._request("POST", "bot/groups/upload/", data=form)
 
     async def send_to_inbox(
-        self, *, chat_id: int, sender_id: int, sender_name: str, filename: str, content: bytes, content_type: str
+        self,
+        *,
+        chat_id: int,
+        sender_id: int,
+        sender_name: str,
+        filename: str,
+        content: bytes,
+        content_type: str,
+        message: dict,
     ) -> dict:
         form = aiohttp.FormData()
+        _add_message(form, message)
         form.add_field("group_telegram_id", str(chat_id))
         form.add_field("sender_telegram_id", str(sender_id))
         form.add_field("sender_name", sender_name)
         form.add_field("file", content, filename=filename, content_type=content_type)
         return await self._request("POST", "inbox/receive/", data=form)
+
+    async def group_text(self, **payload) -> dict:
+        return await self._request("POST", "bot/groups/text/", json=payload)
+
+    async def open_tasks(self, chat_id: int) -> list[dict]:
+        return await self._request("POST", "bot/groups/open-tasks/", json={"chat_id": str(chat_id)})
+
+    async def link_files(self, chat_id: int, message_id: int, telegram_id: int, task_id: str) -> dict:
+        return await self._request(
+            "POST",
+            "bot/groups/link/",
+            json={
+                "chat_id": str(chat_id),
+                "message_id": message_id,
+                "telegram_id": str(telegram_id),
+                "task": task_id,
+            },
+        )
+
+    async def submit_report(self, chat_id: int, telegram_id: int, full_name: str, task_id: str) -> dict:
+        return await self._request(
+            "POST",
+            "bot/groups/submit/",
+            json={
+                "chat_id": str(chat_id),
+                "telegram_id": str(telegram_id),
+                "full_name": full_name,
+                "task": task_id,
+            },
+        )

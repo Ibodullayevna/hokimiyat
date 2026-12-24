@@ -1,5 +1,6 @@
 """Django settings for the Hokimiyat task management backend."""
 
+import json
 import os
 from datetime import timedelta
 from pathlib import Path
@@ -48,6 +49,7 @@ INSTALLED_APPS = [
     "apps.tasks",
     "apps.audit",
     "apps.bot",
+    "apps.ai",
 ]
 
 MIDDLEWARE = [
@@ -142,6 +144,7 @@ REST_FRAMEWORK = {
         "user": os.environ.get("THROTTLE_USER", "1000/min"),
         "login": os.environ.get("THROTTLE_LOGIN", "10/min"),
         "otp": os.environ.get("THROTTLE_OTP", "5/min"),
+        "reports": os.environ.get("THROTTLE_REPORTS", "10/min"),
     },
 }
 
@@ -184,6 +187,12 @@ SPECTACULAR_SETTINGS = {
         "ScanStatusEnum": "apps.tasks.models.ScanStatus",
         "SignatureStageEnum": "apps.tasks.models.Signature.Stage",
         "DelayStageEnum": "apps.tasks.models.TaskDelay.Stage",
+        "SubmissionStatusEnum": "apps.tasks.models.Submission.Status",
+        "ReviewDecisionEnum": "apps.tasks.models.ReviewDecision.Decision",
+        "ReviewSourceEnum": "apps.tasks.models.ReviewDecision.Source",
+        "ReportKindEnum": "apps.ai.models.AIReport.Kind",
+        "ReportSourceEnum": "apps.ai.models.AIReport.Source",
+        "OrganizationKindEnum": "apps.organization.models.Organization.Kind",
     },
 }
 
@@ -238,6 +247,21 @@ TELEGRAM_MINIAPP_SHORT_NAME = os.environ.get("TELEGRAM_MINIAPP_SHORT_NAME", "")
 TELEGRAM_WEBAPP_URL = os.environ.get("TELEGRAM_WEBAPP_URL", "").rstrip("/")
 # Send messages from a background thread so API requests do not wait for Telegram.
 TELEGRAM_SEND_ASYNC = env_bool("TELEGRAM_SEND_ASYNC", True)
+
+# ---------------------------------------------------------------------------
+# AI report checking (see docs/AI_TEKSHIRUV.md)
+# ---------------------------------------------------------------------------
+# Keys are read from OPENAI_API_KEY, GEMINI_API_KEY and ANTHROPIC_API_KEY when a check runs; they are
+# never stored in the database or returned by the API. Switching the AI on, the monthly budget and the
+# permission to send documents outside are on the "AI sozlamalari" page.
+AI_PROVIDER = os.environ.get("AI_PROVIDER", "openai").strip().lower()
+AI_MODEL = os.environ.get("AI_MODEL", "").strip()
+AI_REVIEW_MODEL = os.environ.get("AI_REVIEW_MODEL", "").strip()
+AI_FALLBACK_MODEL = os.environ.get("AI_FALLBACK_MODEL", "").strip()
+AI_REASONING_EFFORT = os.environ.get("AI_REASONING_EFFORT", "medium").strip()
+AI_TIMEOUT_SECONDS = int(os.environ.get("AI_TIMEOUT_SECONDS", "90"))
+# {"model": {"input": 0.1, "cached": 0.01, "output": 0.5}} in USD per 1M tokens
+AI_PRICES = json.loads(os.environ.get("AI_PRICES") or "{}")
 
 if not DEBUG and SMS_BACKEND == "eskiz" and not (ESKIZ_EMAIL and ESKIZ_PASSWORD):
     raise RuntimeError("ESKIZ_EMAIL and ESKIZ_PASSWORD must be set when SMS_BACKEND=eskiz.")

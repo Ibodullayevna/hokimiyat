@@ -101,7 +101,7 @@ class PlatformTests(APITestBase):
         self.assertEqual(response.status_code, 201, response.content)
         self.auth(self.deputy)
         self.assertEqual(
-            self.client.patch(f"/api/v1/groups/{response.json()['id']}/", {"status": "ACTIVE"}).status_code, 403
+            self.client.patch(f"/api/v1/groups/{response.json()['id']}/", {"status": "ACTIVE"}).status_code, 404
         )
 
     def test_audit_visibility(self):
