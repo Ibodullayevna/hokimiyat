@@ -38,7 +38,7 @@ Qo'shimcha sozlamalar: `AI_MODEL`, `AI_REVIEW_MODEL` (shubhali holat uchun ikkin
 | Barcha talab bajarilgan, fayllar mos, ishonch yetarli | Tasdiqlanadi |
 | Fayl yetishmaydi yoki boshqa mavzuda ekani aniq | Rad etiladi, sababi yoziladi |
 | Aniq emas, takror yoki boshqa mahalla yuborgan fayl, ishonch past | Tekshiruvchiga yuboriladi |
-| Maxfiy topshiriq, o'qib bo'lmaydigan fayl, video | Tekshiruvchiga yuboriladi |
+| Maxfiy topshiriq, o'qib bo'lmaydigan fayl | Tekshiruvchiga yuboriladi |
 
 «AI o'zi tasdiqlashi mumkin» va «AI o'zi rad etishi mumkin» o'chirilsa, AI faqat xulosa beradi, qarorni xodim qabul qiladi. Insonning huquqiga ta'sir qiladigan qarorlarda faqat AI xulosasiga tayanish mumkinligini tashkilot yuristi bilan kelishing.
 
@@ -58,7 +58,7 @@ Navbatni qo'lda bir marta yurgizish: `python manage.py run_worker --once`. Jurna
 ## Ma'lumotlar chegarasi
 
 - Kabinet egasi faqat o'z yo'nalishidagi xodim, topshiriq, hisobot, arxiv va statistikani oladi. Cheklov har bir API so'rovida baza so'rovining o'zida qo'llanadi. PostgreSQL Row Level Security ishlatilmagan.
-- AI ga topshiriq matni, talablar, hisobot matni va fayllar yuboriladi. Telefon raqamlari va Telegram identifikatorlari yuborilmaydi.
+- AI ga topshiriq matni, talablar, hisobot matni va fayllar (videodan bir nechta kadr) yuboriladi. Tizimdagi telefon raqamlari va Telegram identifikatorlari qo'shilmaydi, lekin hisobot yoki hujjatning o'zida shaxsiy ma'lumot bo'lsa, u ham yuboriladi. Bunday topshiriqni «Maxfiy» qilib belgilang.
 - API kalit bazada saqlanmaydi va API javobida ko'rinmaydi.
 
 ## Hisobotlar
