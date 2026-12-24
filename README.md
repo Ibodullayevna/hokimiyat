@@ -513,6 +513,7 @@ Brauzerda: `http://localhost:8080` (port `HTTP_PORT` orqali o'zgartiriladi).
 - Kirish: telefon raqam + SMS kod. `SMS_BACKEND=console` bo'lsa kod `docker compose logs backend` da ko'rinadi; haqiqiy SMS uchun `SMS_BACKEND=eskiz` va `ESKIZ_*` qiymatlarini kiriting.
 - Telegram bot va Mini App sozlamalari: [`docs/TELEGRAM_BOT.md`](docs/TELEGRAM_BOT.md).
 - HTTPS ortida ishlatilganda `SECURE_SSL_REDIRECT=true`, `SECURE_COOKIES=true` qiling va domenni `DJANGO_ALLOWED_HOSTS` / `CSRF_TRUSTED_ORIGINS` ga qo'shing.
+  Tashqi proxy (masalan, serverdagi nginx) `proxy_set_header Host $host;` va `proxy_set_header X-Forwarded-Proto $scheme;` yuborishi shart, aks holda fayl havolalari `http://` bo'lib qoladi va `SECURE_SSL_REDIRECT=true` cheksiz redirect beradi.
 - To'xtatish: `docker compose down` (ma'lumotlarni ham o'chirish uchun `-v`).
 
 ### Lokal ishlab chiqish (Docker'siz)
