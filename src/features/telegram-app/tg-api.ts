@@ -1,5 +1,11 @@
 import { api } from "../../shared/api/client";
-import type { DocumentRequirement, TaskStatus } from "../../shared/types/domain";
+import type {
+  DocumentRequirement,
+  ReviewMode,
+  Submission,
+  TaskCriterion,
+  TaskStatus,
+} from "../../shared/types/domain";
 import type { Role } from "../../shared/constants/permissions";
 
 export interface TgMe {
@@ -34,6 +40,8 @@ export interface TgTask {
   is_overdue: boolean;
   is_extended: boolean;
   documents_count?: number;
+  organization_name: string | null;
+  review_mode: ReviewMode;
 }
 
 export interface TgDocument {
@@ -66,6 +74,8 @@ export interface TgTaskDetail extends TgTask {
   cancellation_reason: string;
   documents: TgDocument[];
   timeline: TgTimelineEvent[];
+  criteria: TaskCriterion[];
+  submissions: Submission[];
 }
 
 export interface TgExtension {
@@ -96,7 +106,17 @@ interface Page<T> {
 }
 
 export type TaskScope = "own" | "group";
-export const ACTIVE_STATUSES: TaskStatus[] = ["NEW", "IN_PROGRESS", "RETURNED", "DEPUTY_REVIEW", "FINAL_REVIEW"];
+export const ACTIVE_STATUSES: TaskStatus[] = [
+  "NEW",
+  "IN_PROGRESS",
+  "RETURNED",
+  "REJECTED",
+  "SUBMITTED",
+  "AI_PROCESSING",
+  "MANUAL_REVIEW",
+  "DEPUTY_REVIEW",
+  "FINAL_REVIEW",
+];
 
 const repeatParams = { paramsSerializer: { indexes: null } } as const;
 

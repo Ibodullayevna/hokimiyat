@@ -1,3 +1,4 @@
+import { EXECUTION_STATUSES } from "../../shared/types/domain";
 import { ExtensionCard } from "./extension-card";
 import { useState } from "react";
 
@@ -69,7 +70,7 @@ export function ExtensionsPage() {
 
   const available = visibleTasks.filter(
     (task) =>
-      ["IN_PROGRESS", "RETURNED"].includes(task.status) &&
+      EXECUTION_STATUSES.includes(task.status) &&
       (task.executorId === user.id || hasPermission(user, PERMISSIONS.REVIEW_EXTENSION)) &&
       !requests.some(
         (request) =>

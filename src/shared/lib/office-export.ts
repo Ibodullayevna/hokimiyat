@@ -1,7 +1,14 @@
-export interface ExportReport {
+export interface ExportTable {
   title: string;
   columns: string[];
-  rows: string[][];
+  rows: (string | number)[][];
+}
+
+export interface ExportReport extends ExportTable {
+  /** Text above the tables, one item per paragraph. */
+  paragraphs?: string[];
+  /** Further tables: a sheet each in Excel, below the first one in PDF. */
+  sections?: ExportTable[];
   description?: string;
   qr?: string;
 }
@@ -24,7 +31,7 @@ export async function createReport(
   report: ExportReport,
   format: "xlsx" | "pdf",
 ): Promise<Blob> {
-  const { title, columns, rows, description, qr } = report;
+  const { title, columns, rows, description, qr, paragraphs = [], sections = [] } = report;
 
   if (format === "xlsx") {
     const { default: ExcelJS } = await import("exceljs");
@@ -95,6 +102,28 @@ export async function createReport(
       });
     });
 
+    if (paragraphs.length) {
+      const text = workbook.addWorksheet("Xulosa");
+      text.getColumn(1).width = 110;
+      for (const paragraph of paragraphs) {
+        const row = text.addRow([paragraph]);
+        row.getCell(1).alignment = { wrapText: true, vertical: "top" };
+        row.height = 17 * Math.ceil(paragraph.length / 105) + 6;
+      }
+    }
+
+    for (const section of sections) {
+      const extra = workbook.addWorksheet(section.title.replace(/[*?:\\/[\]]/g, " ").slice(0, 31), {
+        views: [{ state: "frozen", ySplit: 1 }],
+      });
+      extra.addRow(section.columns).font = { bold: true };
+      extra.addRows(section.rows);
+      extra.columns.forEach((column, index) => {
+        column.width = index === 0 ? 36 : 22;
+        column.alignment = { wrapText: true, vertical: "top" };
+      });
+    }
+
     const buffer = await workbook.xlsx.writeBuffer();
 
     return new Blob([buffer as ArrayBuffer], {
@@ -107,6 +136,30 @@ export async function createReport(
       import("pdfmake/build/pdfmake.js"),
       import("pdfmake/build/vfs_fonts.js"),
     ]);
+
+  const pdfTable = (table: Omit<ExportTable, "title">) => ({
+    table: {
+      headerRows: 1,
+      widths: table.columns.map(() => "*"),
+      body: [
+        table.columns.map((text) => ({
+          text,
+          bold: true,
+          color: "#fcfbf8",
+          fillColor: "#153d39",
+          margin: 5,
+        })),
+        ...table.rows.map((row, index) =>
+          row.map((cell) => ({
+            text: String(cell),
+            margin: 4,
+            fillColor: index % 2 ? "#edf4ef" : "#fcfbf8",
+          })),
+        ),
+      ],
+    },
+    layout: "noBorders",
+  });
 
   const document = pdfMake.createPdf(
     {
@@ -150,34 +203,25 @@ export async function createReport(
           color: "#64756d",
         },
 
-        {
-          table: {
-            headerRows: 1,
-            widths: columns.map(() => "*"),
+        ...paragraphs.map((text) => ({
+          text,
+          fontSize: 10,
+          lineHeight: 1.3,
+          margin: [0, 0, 0, 8] as [number, number, number, number],
+        })),
 
-            body: [
-              columns.map((text) => ({
-                text,
-                bold: true,
-                color: "#fcfbf8",
-                fillColor: "#153d39",
-                margin: 5,
-              })),
+        pdfTable({ columns, rows }),
 
-              ...rows.map((row, index) =>
-                row.map((text) => ({
-                  text,
-                  margin: 4,
-                  fillColor: index % 2
-                    ? "#edf4ef"
-                    : "#fcfbf8",
-                })),
-              ),
-            ],
+        ...sections.flatMap((section) => [
+          {
+            text: section.title,
+            fontSize: 12,
+            bold: true,
+            color: "#153d39",
+            margin: [0, 18, 0, 8] as [number, number, number, number],
           },
-
-          layout: "noBorders",
-        },
+          pdfTable(section),
+        ]),
 
         ...(qr
           ? [

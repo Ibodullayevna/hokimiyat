@@ -2,7 +2,13 @@ import "../../shared/styles/layout.css";
 import { OfficeTooltip } from "../../shared/components/overlays/office-tooltip";
 import { useEffect, useRef, useState } from "react";
 import {
+  Archive,
+  BriefcaseBusiness,
   Building2,
+  FileChartColumn,
+  Layers3,
+  SearchCheck,
+  Sparkles,
   LayoutDashboard,
   ClipboardList,
   FileText,
@@ -76,6 +82,18 @@ const navigationGroups: NavigationGroup[] = [
         anyOf: SECTION_ACCESS.tasks,
       },
       {
+        to: "/batches",
+        label: "Umumiy topshiriqlar",
+        icon: Layers3,
+        anyOf: SECTION_ACCESS.batches,
+      },
+      {
+        to: "/ai-review",
+        label: "AI natijalari va tekshiruv",
+        icon: SearchCheck,
+        anyOf: SECTION_ACCESS.review,
+      },
+      {
         to: "/approvals",
         label: "Imzo navbati",
         icon: PenLine,
@@ -105,8 +123,20 @@ const navigationGroups: NavigationGroup[] = [
     title: "Monitoring",
     items: [
       {
+        to: "/reports",
+        label: "Tahliliy hisobotlar",
+        icon: FileChartColumn,
+        anyOf: SECTION_ACCESS.reports,
+      },
+      {
+        to: "/archive",
+        label: "Arxiv",
+        icon: Archive,
+        anyOf: SECTION_ACCESS.archive,
+      },
+      {
         to: "/analytics",
-        label: "Tahlil va hisobotlar",
+        label: "Ijro tahlili",
         icon: ChartNoAxesCombined,
         anyOf: SECTION_ACCESS.analytics,
       },
@@ -127,6 +157,18 @@ const navigationGroups: NavigationGroup[] = [
   {
     title: "Tashkiliy tuzilma",
     items: [
+      {
+        to: "/cabinet",
+        label: "Mening kabinetim",
+        icon: BriefcaseBusiness,
+        anyOf: SECTION_ACCESS.cabinet,
+      },
+      {
+        to: "/organizations",
+        label: "Tashkilotlar",
+        icon: Building2,
+        anyOf: SECTION_ACCESS.organizations,
+      },
       {
         to: "/users",
         label: "Foydalanuvchilar",
@@ -150,6 +192,12 @@ const navigationGroups: NavigationGroup[] = [
         label: "Rollar va ruxsatlar",
         icon: KeyRound,
         anyOf: SECTION_ACCESS.roles,
+      },
+      {
+        to: "/ai-settings",
+        label: "AI sozlamalari",
+        icon: Sparkles,
+        anyOf: SECTION_ACCESS.ai,
       },
       {
         to: "/settings",

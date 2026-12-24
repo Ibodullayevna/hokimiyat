@@ -198,6 +198,7 @@ export function EmployeeImport({ onClose }: EmployeeImportProps) {
             phone,
             directionId: direction?.id ?? "",
             mahallaId: mahalla?.id ?? "",
+            organizationId: "",
             telegramId: "",
             role: "EXECUTOR",
             extraPermissions: [],

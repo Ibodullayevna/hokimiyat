@@ -67,6 +67,8 @@ Testlar: `cd bot && python -m unittest discover -s tests -t .` va `cd backend &&
 3. Web panel → **Telegram guruhlar**: guruhga yo'nalish (va kerak bo'lsa mahalla) tanlang, holatini **«Faol»** qiling.
 4. Shundan keyin shu guruh tanlangan har bir yangi topshiriq guruhga yuboriladi.
 
+O'rinbosar guruhni o'zi ham ulay oladi: **Mening kabinetim → Telegram guruhlari → Guruhni biriktirish**, u yerga `/id` ko'rsatgan raqamni yozadi. Shu bo'limda tasdiqlangan ishlar yuboriladigan arxiv guruhi ham tanlanadi.
+
 Guruh ID sini bilish uchun guruhda `/id` yozing. Bot guruhdan chiqarilsa, guruh avtomatik «O'chirilgan» bo'ladi.
 
 **Guruh a'zolari** botga avtomatik qayd etiladi: guruhga qo'shilganda, chiqqanda (bot administrator bo'lsa) va guruhda yozganda. Telegram hisobi xodim profiliga bog'langan a'zolar Mini App'da guruh topshiriqlarini ko'radi va ularga rasm/hujjat yuklay oladi (qabul qilish, hisobot topshirish va muddat so'rash faqat ijrochiga).
@@ -91,6 +93,7 @@ Bog'langan xodimga menyu chiqadi: **📋 Topshiriqlarim**, **🔔 Bildirishnomal
    - **Boshqa talablar** — Mini App'dan fayl tanlash/kamera yoki guruhda bot xabariga **reply** qilib rasm/hujjat yuborish. Izohga raqam yozish ham ishlaydi: `T-00012`. Bot «✅ T-00012 topshiriqqa biriktirildi» deb javob beradi.
    - Guruhga reply'siz tashlangan hujjatlar «Tasniflanmagan hujjatlar» bo'limiga tushadi (guruhga yo'nalish biriktirilgan bo'lsa).
 7. Ijrochi **hisobot topshiradi** → o'rinbosarga xabar ketadi → imzolar → «Bajarildi». Bajarilganda yoki bekor qilinganda bot guruhdagi asl xabarga javob yozadi.
+   **AI tekshiruvi** tanlangan topshiriqda imzo o'rniga: mas'ul rasm yoki hujjatni guruhga tashlaydi, bot uni topshiriqqa bog'laydi (bir nechta topshiriq bo'lsa, qaysi biri ekanini so'raydi) va **«📤 Hisobotni yuborish»** tugmasini chiqaradi. Natija guruhga javob bo'lib yoziladi. Batafsil: [`AI_TEKSHIRUV.md`](AI_TEKSHIRUV.md).
 8. Kerak bo'lsa ijrochi Mini App'dan **muddat uzaytirishni so'raydi**; qaror haqida xabar keladi.
 
 Bildirishnoma beriladigan hodisalar: yangi topshiriq, qabul qilindi, hisobot topshirildi, imzo kutilmoqda, bajarildi, qaytarildi, bekor qilindi, muddat o'zgardi, muddat so'rovi va unga javob, guruhdan yangi fayl.

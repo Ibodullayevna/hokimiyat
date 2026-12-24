@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { AdminDashboard } from "./components/admin-dashboard";
 import {
   ClipboardList,
@@ -23,6 +24,9 @@ import { useSessionStore } from "../auth/session.store";
 import { directions } from "../../shared/api/reference";
 import { canViewTask, useTaskStore } from "../tasks/task.store";
 import { getCurrentDelay } from "../tasks/task.metrics";
+import { EXECUTION_STATUSES } from "../../shared/types/domain";
+import { Tabs } from "../../shared/components/layout/panel";
+import { MonitoringPage } from "../monitoring/monitoring-page";
 import { StatusBadge } from "../../shared/components/data-display/status-badge";
 
 function formatOfficeDate() {
@@ -46,6 +50,27 @@ function formatOfficeDate() {
   return `${date.getUTCDate()}-${months[date.getUTCMonth()]}, ${date.getUTCFullYear()}`;
 }
 export function DashboardPage() {
+  const user = useSessionStore((state) => state.user);
+  const [tab, setTab] = useState<"summary" | "tasks">("summary");
+
+  if (!user || !hasPermission(user, PERMISSIONS.VIEW_ANALYTICS)) return <TaskDashboard />;
+
+  return (
+    <div className="space-y-5">
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        items={[
+          { key: "summary", label: "Umumiy ijro" },
+          { key: "tasks", label: "Imzo va kechikishlar" },
+        ]}
+      />
+      {tab === "summary" ? <MonitoringPage /> : <TaskDashboard />}
+    </div>
+  );
+}
+
+function TaskDashboard() {
   const user = useSessionStore((state) => state.user);
   const allTasks = useTaskStore((state) => state.tasks);
 
@@ -87,7 +112,7 @@ export function DashboardPage() {
     {
       label: "Ijroda",
       value: tasks.filter((t) =>
-        ["IN_PROGRESS", "NEW", "RETURNED"].includes(t.status),
+        ["NEW", ...EXECUTION_STATUSES].includes(t.status),
       ).length,
       icon: Timer,
       color: "bg-[#e0e8f0] text-[#496883]",

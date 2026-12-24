@@ -31,11 +31,15 @@ export const PERMISSIONS = {
   MANAGE_GROUPS: "MANAGE_GROUPS",
   MANAGE_SETTINGS: "MANAGE_SETTINGS",
   VIEW_SYSTEM: "VIEW_SYSTEM",
+  VIEW_UNIT_TASKS: "VIEW_UNIT_TASKS",
+  REVIEW_EVIDENCE: "REVIEW_EVIDENCE",
+  MANAGE_CABINET: "MANAGE_CABINET",
+  MANAGE_AI: "MANAGE_AI",
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
 
-/** Role code. Built-in: MAYOR, FINAL_SIGNER, DEPUTY, EXECUTOR, ADMIN; others are created by admins. */
+/** Role code. Built-in: MAYOR, FINAL_SIGNER, DEPUTY, EXECUTOR, ADMIN, SECTOR_HEAD, MAHALLA_HEAD, REVIEWER; others are created by admins. */
 export type Role = string;
 
 interface PermissionHolder {
@@ -53,12 +57,26 @@ export function hasAnyPermission(user: PermissionHolder, permissions: readonly P
 const P = PERMISSIONS;
 
 /** Any of these makes tasks part of the user's work. */
-const TASKS: Permission[] = [P.VIEW_ALL_TASKS, P.VIEW_DIRECTION_TASKS, P.ACCEPT_TASK, P.CREATE_TASK];
+const TASKS: Permission[] = [
+  P.VIEW_ALL_TASKS,
+  P.VIEW_DIRECTION_TASKS,
+  P.VIEW_UNIT_TASKS,
+  P.ACCEPT_TASK,
+  P.CREATE_TASK,
+];
 
 /** Who may open a section: holders of any listed permission. Used by the router and the sidebar. */
 export const SECTION_ACCESS = {
   tasks: TASKS,
   createTask: [P.CREATE_TASK],
+  batches: [P.CREATE_TASK, P.VIEW_ALL_TASKS, P.VIEW_DIRECTION_TASKS],
+  review: TASKS,
+  archive: TASKS,
+  monitoring: [P.VIEW_ANALYTICS],
+  reports: [P.VIEW_ANALYTICS],
+  cabinet: [P.MANAGE_CABINET],
+  organizations: [P.MANAGE_MAHALLAS],
+  ai: [P.MANAGE_AI],
   documents: TASKS,
   extensions: TASKS,
   approvals: [P.FIRST_SIGN, P.FINAL_SIGN],
@@ -82,4 +100,5 @@ export const USER_LIST_ACCESS: Permission[] = [
   P.MANAGE_DELEGATIONS,
   P.MANAGE_DIRECTIONS,
   P.MANAGE_MAHALLAS,
+  P.MANAGE_CABINET,
 ];

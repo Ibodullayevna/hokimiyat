@@ -7,6 +7,8 @@ tasniflanmagan hujjatlar, xodimlar, vakolatlar, audit, sozlamalar) shu API orqal
 **Stek:** Django 5.2 LTS · Django REST Framework · SimpleJWT · drf-spectacular (Swagger/ReDoc) ·
 django-cors-headers · django-filter · PostgreSQL (yoki lokal SQLite)
 
+AI navbati uchun alohida jarayon kerak: `python manage.py run_worker` (batafsil: [`docs/AI_TEKSHIRUV.md`](../docs/AI_TEKSHIRUV.md)).
+
 ## Ishga tushirish
 
 ```bash

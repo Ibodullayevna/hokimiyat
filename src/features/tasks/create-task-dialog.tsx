@@ -10,7 +10,12 @@ import {
   FileText,
   Info,
 } from "lucide-react";
-import { directions } from "../../shared/api/reference";
+import { useNavigate } from "react-router-dom";
+import { Plus, SearchCheck } from "lucide-react";
+import { api, toApiError } from "../../shared/api/client";
+import { directions, organizations } from "../../shared/api/reference";
+import { OfficeSwitch } from "../../shared/components/forms/office-switch";
+import { Tabs } from "../../shared/components/layout/panel";
 import { hasPermission, PERMISSIONS } from "../../shared/constants/permissions";
 import { useSessionStore } from "../auth/session.store";
 import { useTaskStore } from "./task.store";
@@ -20,11 +25,76 @@ import {
   mahallas,
   requirementLabels,
 } from "./task.constants";
-import type { DocumentRequirement } from "../../shared/types/domain";
+import type { DocumentRequirement, ReviewMode, TaskCriterion } from "../../shared/types/domain";
+
+type Criterion = Omit<TaskCriterion, "position">;
+
+const EVIDENCE_LABELS: Record<Criterion["evidence"], string> = {
+  ANY: "Istalgan dalil",
+  PHOTO: "Rasm",
+  DOCUMENT: "Hujjat",
+};
 
 interface CreateTaskDialogProps {
   onClose: () => void;
   onCreated: (taskId: string) => void;
+}
+
+interface UnitPickerProps {
+  title: string;
+  items: { id: string; name: string; headName: string }[];
+  selected: string[];
+  onChange: (ids: string[]) => void;
+}
+
+function UnitPicker({ title, items, selected, onChange }: UnitPickerProps) {
+  // Without a head there is nobody to receive the task.
+  const available = items.filter((item) => item.headName);
+  const all = available.length > 0 && available.every((item) => selected.includes(item.id));
+
+  return (
+    <fieldset className="min-w-0 rounded-[14px] border p-3">
+      <legend className="px-1 text-sm font-medium">
+        {title} ({selected.length})
+      </legend>
+      {!items.length && <p className="p-2 text-xs text-muted-foreground">Bu yo'nalishga biriktirilmagan.</p>}
+      {available.length > 1 && (
+        <label className="flex min-h-10 cursor-pointer items-center gap-3 border-b px-2 text-sm font-medium">
+          <input
+            type="checkbox"
+            className="size-4 accent-primary"
+            checked={all}
+            onChange={() => onChange(all ? [] : available.map((item) => item.id))}
+          />
+          Barchasi
+        </label>
+      )}
+      <div className="max-h-52 overflow-y-auto">
+        {items.map((item) => (
+          <label
+            key={item.id}
+            className={`flex min-h-11 items-center gap-3 px-2 text-sm ${item.headName ? "cursor-pointer" : "opacity-55"}`}
+          >
+            <input
+              type="checkbox"
+              className="size-4 shrink-0 accent-primary"
+              disabled={!item.headName}
+              checked={selected.includes(item.id)}
+              onChange={(event) =>
+                onChange(
+                  event.target.checked ? [...selected, item.id] : selected.filter((id) => id !== item.id),
+                )
+              }
+            />
+            <span className="min-w-0">
+              {item.name}
+              <span className="block text-xs text-muted-foreground">{item.headName || "Mas'ul belgilanmagan"}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
 }
 
 const fieldClass =
@@ -50,7 +120,15 @@ export function CreateTaskDialog({
   const [dueAt, setDueAt] = useState("");
   const [requirement, setRequirement] =
     useState<DocumentRequirement>("DOCUMENT");
+  const [target, setTarget] = useState<"person" | "units">("person");
+  const [mahallaIds, setMahallaIds] = useState<string[]>([]);
+  const [organizationIds, setOrganizationIds] = useState<string[]>([]);
+  const [criteria, setCriteria] = useState<Criterion[]>([]);
+  const [reviewMode, setReviewMode] = useState<ReviewMode | "">("");
+  const [isConfidential, setIsConfidential] = useState(false);
   const [error, setError] = useState("");
+  const navigate = useNavigate();
+  const loadTasks = useTaskStore((state) => state.load);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -101,7 +179,40 @@ export function CreateTaskDialog({
           setSubmitting(true);
 
           try {
+            const common = {
+              criteria: criteria.filter((item) => item.text.trim()),
+              isConfidential,
+              reviewMode: reviewMode || undefined,
+            };
+
+            if (target === "units") {
+              if (!mahallaIds.length && !organizationIds.length) {
+                throw new Error("Kamida bitta mahalla yoki tashkilotni tanlang.");
+              }
+              const { data } = await api
+                .post<{ id: string }>("/batches/", {
+                  title,
+                  description,
+                  direction: directionId,
+                  group: groupId || null,
+                  due_at: new Date(`${dueAt}:00+05:00`).toISOString(),
+                  requirement,
+                  review_mode: common.reviewMode,
+                  is_confidential: isConfidential,
+                  criteria: common.criteria,
+                  mahallas: mahallaIds,
+                  organizations: organizationIds,
+                })
+                .catch((exception) => {
+                  throw toApiError(exception);
+                });
+              void loadTasks().catch(() => undefined);
+              navigate(`/batches/${data.id}`, { replace: true });
+              return;
+            }
+
             const taskId = await createTask({
+              ...common,
               title,
               description,
               directionId,
@@ -221,6 +332,17 @@ export function CreateTaskDialog({
                   Ijro parametrlari
                 </h3>
 
+                <div className="mb-5">
+                  <Tabs
+                    value={target}
+                    onChange={setTarget}
+                    items={[
+                      { key: "person", label: "Bitta ijrochiga" },
+                      { key: "units", label: "Mahalla va tashkilotlarga" },
+                    ]}
+                  />
+                </div>
+
                 <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
 
                   <div>
@@ -239,6 +361,8 @@ export function CreateTaskDialog({
                         setDirectionId(event.target.value);
                         setGroupId("");
                         setExecutorId("");
+                        setMahallaIds([]);
+                        setOrganizationIds([]);
                       }}
                       className={fieldClass}
                     >
@@ -281,52 +405,75 @@ export function CreateTaskDialog({
                     </OfficeSelect>
                   </div>
 
-                  <div>
-                    <label
-                      htmlFor="new-task-executor"
-                      className="mb-2 block text-sm font-medium"
-                    >
-                      Mas'ul ijrochi *
-                    </label>
+                  {target === "person" ? (
+                    <>
+                      <div>
+                        <label
+                          htmlFor="new-task-executor"
+                          className="mb-2 block text-sm font-medium"
+                        >
+                          Mas'ul ijrochi *
+                        </label>
 
-                    <OfficeSelect
-                      id="new-task-executor"
-                      required
-                      disabled={!directionId}
-                      value={executorId}
-                      onChange={(event) => setExecutorId(event.target.value)}
-                      className={fieldClass}
-                    >
-                      <option value="">Ijrochini tanlang</option>
+                        <OfficeSelect
+                          id="new-task-executor"
+                          required
+                          disabled={!directionId}
+                          value={executorId}
+                          onChange={(event) => setExecutorId(event.target.value)}
+                          className={fieldClass}
+                        >
+                          <option value="">Ijrochini tanlang</option>
 
-                      {executors
-                        .filter((item) =>
-                          item.directionId === directionId,
-                        )
-                        .map((item) => (
-                          <option key={item.id} value={item.id}>
-                            {item.name}
-                          </option>
-                        ))}
-                    </OfficeSelect>
-                  </div>
+                          {executors
+                            .filter((item) =>
+                              item.directionId === directionId,
+                            )
+                            .map((item) => (
+                              <option key={item.id} value={item.id}>
+                                {item.name}
+                              </option>
+                            ))}
+                        </OfficeSelect>
+                      </div>
 
-                  <div>
-                    <label
-                      htmlFor="new-task-mahalla"
-                      className="mb-2 block text-sm font-medium"
-                    >
-                      Mahalla
-                    </label>
+                      <div>
+                        <label
+                          htmlFor="new-task-mahalla"
+                          className="mb-2 block text-sm font-medium"
+                        >
+                          Mahalla
+                        </label>
 
-                    <input
-                      id="new-task-mahalla"
-                      readOnly
-                      value={selectedMahalla?.name ?? ""}
-                      placeholder="Avtomatik aniqlanadi"
-                      className={`${fieldClass} bg-muted text-muted-foreground`}
-                    />
-                  </div>
+                        <input
+                          id="new-task-mahalla"
+                          readOnly
+                          value={selectedMahalla?.name ?? ""}
+                          placeholder="Avtomatik aniqlanadi"
+                          className={`${fieldClass} bg-muted text-muted-foreground`}
+                        />
+                      </div>
+                    </>
+                  ) : (
+                    <div className="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+                      <UnitPicker
+                        title="Mahallalar"
+                        items={mahallas.filter((item) => item.directionIds.includes(directionId))}
+                        selected={mahallaIds}
+                        onChange={setMahallaIds}
+                      />
+                      <UnitPicker
+                        title="Tashkilotlar"
+                        items={organizations.filter((item) => item.directionIds.includes(directionId))}
+                        selected={organizationIds}
+                        onChange={setOrganizationIds}
+                      />
+                      <p className="text-xs leading-5 text-muted-foreground sm:col-span-2">
+                        Har bir mahalla va tashkilot mas'uliga alohida topshiriq yaratiladi va
+                        alohida nazorat qilinadi.
+                      </p>
+                    </div>
+                  )}
 
                   <div>
                     <label
@@ -381,6 +528,96 @@ export function CreateTaskDialog({
                 </div>
               </section>
 
+              <section className="border-t pt-6">
+                <h3 className="text-sm font-semibold">Tekshirish talablari</h3>
+                <p className="mt-1 mb-4 text-xs leading-5 text-muted-foreground">
+                  Hisobotda nimalar bo'lishi kerakligini alohida bandlarda yozing. AI va
+                  tekshiruvchi hisobotni shu bandlar bo'yicha baholaydi.
+                </p>
+
+                <div className="space-y-3">
+                  {criteria.map((item, index) => {
+                    const change = (values: Partial<Criterion>) =>
+                      setCriteria((current) =>
+                        current.map((value, position) => (position === index ? { ...value, ...values } : value)),
+                      );
+                    return (
+                      <div key={index} className="flex flex-wrap items-center gap-2 rounded-[14px] bg-muted p-3">
+                        <input
+                          aria-label={`${index + 1}-talab`}
+                          value={item.text}
+                          maxLength={300}
+                          placeholder="Masalan: hududning tozalangan holati ko'rinsin"
+                          onChange={(event) => change({ text: event.target.value })}
+                          className={`${fieldClass} min-w-52 flex-1`}
+                        />
+                        <OfficeSelect
+                          aria-label={`${index + 1}-talab uchun dalil turi`}
+                          value={item.evidence}
+                          onChange={(event) => change({ evidence: event.target.value as Criterion["evidence"] })}
+                          className="w-40"
+                        >
+                          {Object.entries(EVIDENCE_LABELS).map(([value, label]) => (
+                            <option key={value} value={value}>
+                              {label}
+                            </option>
+                          ))}
+                        </OfficeSelect>
+                        <input
+                          type="number"
+                          min={1}
+                          max={10}
+                          aria-label={`${index + 1}-talab: kamida nechta fayl`}
+                          title="Kamida nechta fayl"
+                          value={item.min_files}
+                          onChange={(event) => change({ min_files: Number(event.target.value) })}
+                          className={`${fieldClass} !w-20`}
+                        />
+                        <button
+                          type="button"
+                          aria-label={`${index + 1}-talabni olib tashlash`}
+                          onClick={() => setCriteria((current) => current.filter((_, position) => position !== index))}
+                          className="flex size-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-card"
+                        >
+                          <X size={18} />
+                        </button>
+                      </div>
+                    );
+                  })}
+
+                  <button
+                    type="button"
+                    onClick={() => setCriteria((current) => [...current, { text: "", evidence: "ANY", min_files: 1 }])}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-lg border px-4 text-sm font-medium text-primary hover:bg-accent"
+                  >
+                    <Plus size={17} />
+                    Talab qo'shish
+                  </button>
+                </div>
+
+                <div className="mt-5 space-y-4">
+                  <div>
+                    <p className="mb-2 text-sm font-medium">Tasdiqlash usuli</p>
+                    <OfficeSelect
+                      aria-label="Tasdiqlash usuli"
+                      value={reviewMode}
+                      onChange={(event) => setReviewMode(event.target.value as ReviewMode | "")}
+                      className={fieldClass}
+                    >
+                      <option value="">Tizim sozlamasi bo'yicha</option>
+                      <option value="AI">AI tekshiruvi va tekshiruvchi xodim</option>
+                      <option value="SIGNATURE">Ikki bosqichli imzo</option>
+                    </OfficeSelect>
+                  </div>
+                  <OfficeSwitch
+                    label="Maxfiy topshiriq"
+                    description="Matn va fayllar tashqi AI xizmatiga yuborilmaydi, hisobotni faqat xodim tekshiradi."
+                    checked={isConfidential}
+                    onChange={setIsConfidential}
+                  />
+                </div>
+              </section>
+
               {error && (
                 <div
                   role="alert"
@@ -414,18 +651,29 @@ export function CreateTaskDialog({
                       icon: FileText,
                       color: "bg-[#e0e8f0] text-[#496883]",
                     },
-                    {
-                      label: "Birinchi imzo",
-                      detail: "Yo'nalish rahbari",
-                      icon: PenLine,
-                      color: "bg-[#f1e7d4] text-[#91682c]",
-                    },
-                    {
-                      label: "Yakuniy imzo",
-                      detail: "Davlat aka",
-                      icon: ShieldCheck,
-                      color: "bg-[#e8e3f0] text-[#796095]",
-                    },
+                    ...(reviewMode === "AI"
+                      ? [
+                          {
+                            label: "Tekshiruv",
+                            detail: "AI va tekshiruvchi",
+                            icon: SearchCheck,
+                            color: "bg-[#f1e7d4] text-[#91682c]",
+                          },
+                        ]
+                      : [
+                          {
+                            label: "Birinchi imzo",
+                            detail: "Yo'nalish rahbari",
+                            icon: PenLine,
+                            color: "bg-[#f1e7d4] text-[#91682c]",
+                          },
+                          {
+                            label: "Yakuniy imzo",
+                            detail: "Yakuniy imzolovchi",
+                            icon: ShieldCheck,
+                            color: "bg-[#e8e3f0] text-[#796095]",
+                          },
+                        ]),
                   ].map(({ label, detail, icon: Icon, color }) => (
                     <div key={label} className="flex items-center gap-3">
 
@@ -453,8 +701,9 @@ export function CreateTaskDialog({
                 <Info size={18} className="mt-0.5 shrink-0 text-primary" />
 
                 <p className="text-xs leading-5 text-[#365e50]">
-                  Topshiriq faqat ikki imzo qo'yilgandan keyin
-                  bajarilgan deb hisoblanadi.
+                  Ikki bosqichli imzoda topshiriq faqat ikkala imzo
+                  qo'yilgandan keyin bajarilgan hisoblanadi. AI tekshiruvida
+                  esa hisobot tasdiqlangandan keyin.
                 </p>
               </div>
 

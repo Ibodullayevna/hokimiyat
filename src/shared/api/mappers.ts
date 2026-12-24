@@ -5,9 +5,12 @@
 import type { Role } from "../constants/permissions";
 import type {
   DocumentRequirement,
+  ReviewMode,
   Signature,
+  Submission,
   Task,
   TaskComment,
+  TaskCriterion,
   TaskDelay,
   TaskDocument,
   TaskStatus,
@@ -34,6 +37,8 @@ export interface ApiUser {
   direction_name?: string | null;
   mahalla: string | null;
   mahalla_name?: string | null;
+  organization: string | null;
+  organization_name?: string | null;
   telegram_id: string | null;
   phone: string;
   active: boolean;
@@ -51,6 +56,7 @@ export function mapUser(user: ApiUser): User {
     position: user.position,
     directionId: opt(user.direction),
     mahallaId: opt(user.mahalla),
+    organizationId: opt(user.organization),
     telegramId: opt(user.telegram_id),
     phone: opt(user.phone),
     active: user.active,
@@ -161,6 +167,14 @@ export interface ApiTask {
   is_mayor_task: boolean;
   is_extended: boolean;
   has_document_problem: boolean;
+  is_overdue: boolean;
+  organization: string | null;
+  organization_name: string | null;
+  batch: string | null;
+  review_mode: ReviewMode;
+  is_confidential: boolean;
+  criteria?: TaskCriterion[];
+  submissions?: Submission[];
   return_reason: string;
   cancellation_reason: string;
   documents: ApiDocument[];
@@ -181,6 +195,14 @@ export function mapTask(task: ApiTask): Task {
     executorName: task.executor_name,
     directionId: task.direction,
     mahallaId: opt(task.mahalla),
+    mahallaName: opt(task.mahalla_name),
+    organizationId: opt(task.organization),
+    organizationName: opt(task.organization_name),
+    batchId: opt(task.batch),
+    reviewMode: task.review_mode,
+    isConfidential: task.is_confidential,
+    criteria: task.criteria ?? [],
+    submissions: task.submissions ?? [],
     groupId: opt(task.group),
     status: task.status,
     requirement: task.requirement,

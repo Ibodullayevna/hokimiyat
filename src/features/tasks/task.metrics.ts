@@ -1,4 +1,4 @@
-import type { Task, TaskDelay } from "../../shared/types/domain";
+import { REVIEW_STATUSES, type Task, type TaskDelay } from "../../shared/types/domain";
 import { directions } from "../../shared/api/reference";
 import { executors } from "./task.constants";
 
@@ -35,6 +35,15 @@ export function getCurrentDelay(task: Task): TaskDelay | null {
       stage: "FINAL",
       responsibleId: "",
       responsibleName: "Yakuniy imzochi",
+      minutes: lateMinutes,
+    };
+  }
+
+  if (REVIEW_STATUSES.includes(task.status)) {
+    return {
+      stage: "REVIEW",
+      responsibleId: "",
+      responsibleName: "Tekshiruvchi",
       minutes: lateMinutes,
     };
   }

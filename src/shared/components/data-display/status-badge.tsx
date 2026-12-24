@@ -3,6 +3,11 @@ import { TASK_STATUS_LABELS, type TaskStatus } from "../../types/domain";
 const styles: Record<TaskStatus, string> = {
   NEW: "bg-[#e8ece8] text-[#52655b]",
   IN_PROGRESS: "bg-[#e3eee8] text-[#286f5e]",
+  SUBMITTED: "bg-[#e5eef6] text-[#365f86]",
+  AI_PROCESSING: "bg-[#e5eef6] text-[#365f86]",
+  MANUAL_REVIEW: "bg-[#f6ecd6] text-[#846122]",
+  REJECTED: "bg-[#f9e7e6] text-[#a33e43]",
+  APPROVED: "bg-[#deeee2] text-[#286747]",
   DEPUTY_REVIEW: "bg-[#f1e7d5] text-[#785823]",
   FINAL_REVIEW: "bg-[#eae7f3] text-[#6e568d]",
   COMPLETED: "bg-[#deeee2] text-[#286747]",

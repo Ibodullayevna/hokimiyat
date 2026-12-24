@@ -16,6 +16,7 @@ export interface ManagedEmployee {
   telegramId: string;
   directionId: string;
   mahallaId: string;
+  organizationId: string;
   role: Role;
   extraPermissions: string[];
   deniedPermissions: string[];

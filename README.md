@@ -11,7 +11,7 @@ Hokimlik topshiriqlari ijrosini monitoring qilish, elektron hujjatlar almashinuv
 Platforma rahbariyat, hokim o‘rinbosarlari, mas’ul ijrochilar va administratorlar uchun yagona ish muhitini taqdim etadi.
 
 > [!IMPORTANT]
-> Ushbu repository loyihaning frontend qismini o‘z ichiga oladi. Frontend Django REST API backendga ([`backend/`](backend/README.md)) to‘liq ulangan, butun tizim Docker orqali ishga tushadi. Telegram bot ([`bot/`](bot/)) va Mini App (`/tg`) haqida: [`docs/TELEGRAM_BOT.md`](docs/TELEGRAM_BOT.md).
+> Ushbu repository loyihaning frontend qismini o‘z ichiga oladi. Frontend Django REST API backendga ([`backend/`](backend/README.md)) to‘liq ulangan, butun tizim Docker orqali ishga tushadi. Telegram bot ([`bot/`](bot/)) va Mini App (`/tg`) haqida: [`docs/TELEGRAM_BOT.md`](docs/TELEGRAM_BOT.md). AI tekshiruvi, o‘rinbosar kabinetlari va arxiv: [`docs/AI_TEKSHIRUV.md`](docs/AI_TEKSHIRUV.md).
 
 ---
 
@@ -151,7 +151,7 @@ Tizim har bir topshiriqning joriy holati, mas’ul shaxsi, ijro muddati, birikti
 
 ## Foydalanuvchi rollari
 
-Platformada beshta asosiy foydalanuvchi roli mavjud.
+Platformada sakkizta asosiy foydalanuvchi roli mavjud.
 
 | Rol               | Tizimdagi identifikator | Vazifasi                                    |
 | ----------------- | ----------------------- | ------------------------------------------- |
@@ -160,6 +160,9 @@ Platformada beshta asosiy foydalanuvchi roli mavjud.
 | Hokim o‘rinbosari | `DEPUTY`                | Yo‘nalish bo‘yicha nazorat va birinchi imzo |
 | Ijrochi           | `EXECUTOR`              | Topshiriqlarni bajarish va hisobot yuborish |
 | Administrator     | `ADMIN`                 | Foydalanuvchilar va tizimni boshqarish      |
+| Yo‘nalish rahbari | `SECTOR_HEAD`           | O‘z yo‘nalishi kabinetini boshqarish        |
+| Mahalla raisi     | `MAHALLA_HEAD`          | O‘z mahallasi topshiriqlarini bajarish      |
+| Tekshiruvchi      | `REVIEWER`              | Shubhali hisobotlar bo‘yicha qaror          |
 
 Bular standart rollar: ularning nomi va ruxsatlarini o‘zgartirish yoki yangi rol qo‘shish mumkin («Rollar va ruxsatlar» sahifasi).
 
@@ -234,6 +237,9 @@ flowchart TD
 | `COMPLETED`     | Bajarildi           | Ikki bosqichli tasdiqlash yakunlangan |
 | `RETURNED`      | Qaytarildi          | Tuzatish uchun ijrochiga qaytarilgan  |
 | `CANCELLED`     | Bekor qilindi       | Topshiriq sabab bilan bekor qilingan  |
+
+AI tekshiruvi tanlangan topshiriqlarda imzo o‘rniga quyidagi holatlar ishlatiladi:
+`SUBMITTED` (hisobot yuborildi), `AI_PROCESSING` (AI tekshirmoqda), `MANUAL_REVIEW` (qo‘lda tekshiruvda), `REJECTED` (rad etildi), tasdiqlangach `COMPLETED`.
 
 ### Asosiy biznes qoidalari
 
@@ -527,6 +533,7 @@ Brauzerda: `http://localhost:8080` (port `HTTP_PORT` orqali o'zgartiriladi).
 | `db` | PostgreSQL 17, ma'lumotlar `postgres-data` volume'da saqlanadi |
 | `backend` | Django + gunicorn; ishga tushganda `migrate` bajariladi, `ADMIN_PHONE` bo'lsa administrator yaratiladi, `SEED_DEMO=true` bo'lsa demo ma'lumotlar yuklanadi |
 | `frontend` | React build + nginx; `/api`, `/admin`, `/static` so'rovlarini backendga yo'naltiradi; `/tg` — Telegram Mini App |
+| `worker` | AI navbati, Telegramga qayta yuborish va davriy hisobotlar |
 | `bot` | Telegram bot (aiogram): guruhlar, a'zolar, guruhdagi rasmlarni topshiriqqa biriktirish |
 
 - Kirish: telefon raqam + SMS kod. `SMS_BACKEND=console` bo'lsa kod `docker compose logs backend` da ko'rinadi; haqiqiy SMS uchun `SMS_BACKEND=eskiz` va `ESKIZ_*` qiymatlarini kiriting.
@@ -561,6 +568,13 @@ Boshqa manzildagi API uchun build vaqtida `VITE_API_URL` beriladi.
 | `/users`         | Foydalanuvchilar       | Xodimlar va vakolatlar               |
 | `/groups`        | Telegram guruhlari     | Guruhlarni boshqarish                |
 | `/tg`            | Telegram Mini App      | Bot ichidagi mobil ilova             |
+| `/cabinet`       | Mening kabinetim       | Xodim, mahalla, tashkilot, guruhlar  |
+| `/batches`       | Umumiy topshiriqlar    | Ko‘p mahallaga berilgan topshiriqlar |
+| `/ai-review`     | AI natijalari          | AI xulosasi va qo‘lda tekshirish     |
+| `/archive`       | Arxiv                  | Tasdiqlangan ishlar va fayllari      |
+| `/reports`       | Tahliliy hisobotlar    | Kunlik, haftalik, oylik, PDF va Excel |
+| `/organizations` | Tashkilotlar           | Tashkilotlar va rahbarlari           |
+| `/ai-settings`   | AI sozlamalari         | Provayder, ruxsat, xarajat, navbat   |
 | `/audit`         | Harakatlar jurnali     | Amallar tarixi                       |
 | `/settings`      | Sozlamalar             | Tizim parametrlari                   |
 | `/roles`         | Rollar va ruxsatlar    | Rollar va ularning ruxsatlari        |
@@ -1039,8 +1053,6 @@ Texnik topshiriqda ko‘zda tutilgan keyingi bosqichlar.
 
 ### Ikkinchi bosqich
 
-- Sun’iy intellekt yordamida hujjatlarni tahlil qilish.
-- Hujjatning topshiriqqa mosligini aniqlash.
 - Avtomatik saralash.
 - Hisobot shablonlari konstruktori.
 - Ko‘p sahifali hujjatlarni skanerlash.

@@ -103,6 +103,54 @@ const TaskDetailPage = lazy(() =>
   })),
 );
 
+const BatchesPage = lazy(() =>
+  import("./features/batches/batches-page").then((module) => ({
+    default: module.BatchesPage,
+  })),
+);
+
+const BatchDetailPage = lazy(() =>
+  import("./features/batches/batch-detail-page").then((module) => ({
+    default: module.BatchDetailPage,
+  })),
+);
+
+const ReviewPage = lazy(() =>
+  import("./features/review/review-page").then((module) => ({
+    default: module.ReviewPage,
+  })),
+);
+
+const ArchivePage = lazy(() =>
+  import("./features/archive/archive-page").then((module) => ({
+    default: module.ArchivePage,
+  })),
+);
+
+const ReportsPage = lazy(() =>
+  import("./features/reports/reports-page").then((module) => ({
+    default: module.ReportsPage,
+  })),
+);
+
+const CabinetPage = lazy(() =>
+  import("./features/cabinet/cabinet-page").then((module) => ({
+    default: module.CabinetPage,
+  })),
+);
+
+const OrganizationsPage = lazy(() =>
+  import("./features/organizations/organizations-page").then((module) => ({
+    default: module.OrganizationsPage,
+  })),
+);
+
+const AiSettingsPage = lazy(() =>
+  import("./features/ai-settings/ai-settings-page").then((module) => ({
+    default: module.AiSettingsPage,
+  })),
+);
+
 const TelegramApp = lazy(() =>
   import("./features/telegram-app/tg-app").then((module) => ({
     default: module.TelegramApp,
@@ -285,7 +333,77 @@ function App() {
                 }
               />
 
-              
+              <Route
+                path="batches"
+                element={
+                  <PermissionGuard anyOf={SECTION_ACCESS.batches}>
+                    <BatchesPage />
+                  </PermissionGuard>
+                }
+              />
+
+              <Route
+                path="batches/:batchId"
+                element={
+                  <PermissionGuard anyOf={SECTION_ACCESS.batches}>
+                    <BatchDetailPage />
+                  </PermissionGuard>
+                }
+              />
+
+              <Route
+                path="ai-review"
+                element={
+                  <PermissionGuard anyOf={SECTION_ACCESS.review}>
+                    <ReviewPage />
+                  </PermissionGuard>
+                }
+              />
+
+              <Route
+                path="archive"
+                element={
+                  <PermissionGuard anyOf={SECTION_ACCESS.archive}>
+                    <ArchivePage />
+                  </PermissionGuard>
+                }
+              />
+
+              <Route
+                path="reports"
+                element={
+                  <PermissionGuard anyOf={SECTION_ACCESS.reports}>
+                    <ReportsPage />
+                  </PermissionGuard>
+                }
+              />
+
+              <Route
+                path="cabinet"
+                element={
+                  <PermissionGuard anyOf={SECTION_ACCESS.cabinet}>
+                    <CabinetPage />
+                  </PermissionGuard>
+                }
+              />
+
+              <Route
+                path="organizations"
+                element={
+                  <PermissionGuard anyOf={SECTION_ACCESS.organizations}>
+                    <OrganizationsPage />
+                  </PermissionGuard>
+                }
+              />
+
+              <Route
+                path="ai-settings"
+                element={
+                  <PermissionGuard anyOf={SECTION_ACCESS.ai}>
+                    <AiSettingsPage />
+                  </PermissionGuard>
+                }
+              />
 
               <Route
                 path="*"

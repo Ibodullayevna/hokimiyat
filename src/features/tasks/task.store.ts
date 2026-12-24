@@ -7,7 +7,9 @@ import { hasPermission, PERMISSIONS } from "../../shared/constants/permissions";
 import { getCameraCapture } from "../../shared/lib/camera-capture";
 import type {
   DocumentRequirement,
+  ReviewMode,
   Task,
+  TaskCriterion,
   TaskDocument,
   User,
 } from "../../shared/types/domain";
@@ -21,12 +23,22 @@ export interface CreateTaskInput {
   mahallaId?: string;
   dueAt: string;
   requirement: DocumentRequirement;
+  reviewMode?: ReviewMode;
+  isConfidential?: boolean;
+  criteria?: Omit<TaskCriterion, "position">[];
 }
 
 /** Client-side mirror of the server visibility rule (the server is authoritative). */
 export function canViewTask(task: Task, user: User) {
   if (hasPermission(user, PERMISSIONS.VIEW_ALL_TASKS)) return true;
   if (task.executorId === user.id || task.creatorId === user.id) return true;
+  if (
+    hasPermission(user, PERMISSIONS.VIEW_UNIT_TASKS) &&
+    ((user.mahallaId && task.mahallaId === user.mahallaId) ||
+      (user.organizationId && task.organizationId === user.organizationId))
+  ) {
+    return true;
+  }
   return (
     hasPermission(user, PERMISSIONS.VIEW_DIRECTION_TASKS) &&
     Boolean(user.directionId) &&
@@ -133,6 +145,9 @@ export const useTaskStore = create<TaskState>((set, get) => {
           mahalla: input.mahallaId || null,
           due_at: input.dueAt,
           requirement: input.requirement,
+          review_mode: input.reviewMode,
+          is_confidential: input.isConfidential ?? false,
+          criteria: input.criteria,
         });
         return put(data).id;
       } catch (error) {

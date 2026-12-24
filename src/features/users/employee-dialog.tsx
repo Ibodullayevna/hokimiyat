@@ -9,7 +9,7 @@ import { useSessionStore } from "../auth/session.store";
 import { PermissionPicker } from "../roles/permission-picker";
 import { employeePermissions, useRoleName, useRolesStore } from "../roles/roles.store";
 
-import { directions } from "../../shared/api/reference";
+import { directions, organizations } from "../../shared/api/reference";
 
 import { OfficeDialog } from "../../shared/components/overlays/office-dialog";
 import { OfficeInput } from "../../shared/components/forms/office-input";
@@ -46,6 +46,7 @@ export function EmployeeDialog({
       telegramId: "",
       directionId: "",
       mahallaId: "",
+      organizationId: "",
       active: false,
       blocked: false,
     },
@@ -286,6 +287,32 @@ export function EmployeeDialog({
                       {item.name}
                     </option>
                   ))}
+              </OfficeSelect>
+            </div>
+
+            <div className="space-y-2">
+              <label
+                htmlFor="employee-organization"
+                className="block text-sm font-medium"
+              >
+                Tashkilot
+              </label>
+
+              <OfficeSelect
+                id="employee-organization"
+                value={draft.organizationId}
+                onChange={(event) =>
+                  update({ organizationId: event.target.value })
+                }
+                className={selectStyle}
+              >
+                <option value="">Biriktirilmagan</option>
+
+                {organizations.map((item) => (
+                  <option value={item.id} key={item.id}>
+                    {item.name}
+                  </option>
+                ))}
               </OfficeSelect>
             </div>
         </div>
