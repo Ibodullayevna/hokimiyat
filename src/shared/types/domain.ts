@@ -31,6 +31,9 @@ export interface User {
   id: string;
   fullName: string;
   role: Role;
+  roleName: string;
+  /** Effective permissions: role + personal changes. Empty for users other than the signed-in one. */
+  permissions: string[];
   position: string;
   directionId?: string;
   mahallaId?: string;

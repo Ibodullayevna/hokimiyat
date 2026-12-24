@@ -55,18 +55,33 @@ class AuditedModelViewSet(viewsets.ModelViewSet):
 
 
 class DirectionViewSet(AuditedModelViewSet):
-    """Yo'nalishlar. O'qish — barcha foydalanuvchilar; yozish — administrator."""
+    """Yo'nalishlar. O'qish — barcha foydalanuvchilar; yozish — MANAGE_DIRECTIONS."""
 
     queryset = Direction.objects.select_related("deputy")
     serializer_class = DirectionSerializer
-    permission_classes = [require(Perm.MANAGE_SETTINGS, read_any=True)]
+    permission_classes = [require(Perm.MANAGE_DIRECTIONS, read_any=True)]
     search_fields = ["name", "code"]
     ordering_fields = ["name", "code", "created_at"]
     audit_label = "Yo'nalish"
 
+    def _attach_deputy(self, direction):
+        # A deputy without a direction could not see the tasks they are responsible for.
+        deputy = direction.deputy
+        if deputy and deputy.direction_id is None:
+            deputy.direction = direction
+            deputy.save(update_fields=["direction"])
+
+    def perform_create(self, serializer):
+        super().perform_create(serializer)
+        self._attach_deputy(serializer.instance)
+
+    def perform_update(self, serializer):
+        super().perform_update(serializer)
+        self._attach_deputy(serializer.instance)
+
 
 class MahallaViewSet(AuditedModelViewSet):
-    """Mahallalar. O'qish — barcha foydalanuvchilar; yozish — administrator."""
+    """Mahallalar. O'qish — barcha foydalanuvchilar; yozish — MANAGE_MAHALLAS."""
 
     def _sync_manager(self, mahalla):
         # A manager runs one mahalla: free their previous one and record their mahalla.
@@ -84,7 +99,7 @@ class MahallaViewSet(AuditedModelViewSet):
 
     queryset = Mahalla.objects.select_related("manager")
     serializer_class = MahallaSerializer
-    permission_classes = [require(Perm.MANAGE_SETTINGS, read_any=True)]
+    permission_classes = [require(Perm.MANAGE_MAHALLAS, read_any=True)]
     filterset_fields = ["active", "manager"]
     search_fields = ["name"]
     ordering_fields = ["name", "created_at"]

@@ -1,12 +1,15 @@
+from datetime import timedelta
 from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
+from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.core.permissions import Role
 from apps.core.testing import APITestBase
 from apps.organization.models import TelegramGroup
+from apps.tasks.models import Task
 
 from .models import Notification, TaskGroupMessage, TelegramGroupMember
 
@@ -268,3 +271,59 @@ class NotificationApiTests(BotTestBase):
         self.assertTrue(body["linked"])
         self.assertEqual(len(body["tasks"]), 1)
         self.assertEqual(body["unread_notifications"], 1)
+
+
+class BotCreateTaskTests(APITestBase):
+    def setUp(self):
+        for user, telegram_id in ((self.admin, "900"), (self.deputy, "901"), (self.executor, "902")):
+            User.objects.filter(pk=user.pk).update(telegram_id=telegram_id)
+
+    def options(self, telegram_id):
+        return self.client.get(f"/api/v1/bot/users/{telegram_id}/task-options/", **BOT)
+
+    def create(self, telegram_id, **overrides):
+        body = {
+            "telegram_id": telegram_id,
+            "title": "Botdan topshiriq",
+            "description": "Matn",
+            "direction": str(self.finance.pk),
+            "executor": str(self.executor.pk),
+            "group": str(self.group.pk),
+            "due_at": (timezone.now() + timedelta(days=2)).isoformat(),
+            "requirement": "PHOTO",
+            **overrides,
+        }
+        return self.client.post("/api/v1/bot/tasks/", body, format="json", **BOT)
+
+    def test_needs_bot_secret(self):
+        self.assertIn(self.client.get("/api/v1/bot/users/900/task-options/").status_code, (401, 403))
+        self.assertIn(self.client.post("/api/v1/bot/tasks/", {}, format="json").status_code, (401, 403))
+
+    def test_options_follow_permissions(self):
+        names = {row["name"] for row in self.options("900").json()["directions"]}
+        self.assertEqual(names, {"Moliya", "Ijtimoiy soha"})
+        rows = self.options("901").json()["directions"]
+        self.assertEqual([row["name"] for row in rows], ["Moliya"])
+        self.assertEqual([row["id"] for row in rows[0]["executors"]], [str(self.executor.pk)])
+        self.assertEqual([row["id"] for row in rows[0]["groups"]], [str(self.group.pk)])
+        self.assertEqual(self.options("902").status_code, 403)
+        self.assertEqual(self.options("999").status_code, 403)
+
+    def test_profile_reports_the_permission(self):
+        for telegram_id, expected in (("900", True), ("902", False), ("999", False)):
+            body = self.client.get(f"/api/v1/bot/users/{telegram_id}/", **BOT).json()
+            self.assertIs(body["can_create_task"], expected)
+
+    def test_create(self):
+        response = self.create("900")
+        self.assertEqual(response.status_code, 201, response.content)
+        task = Task.objects.get(pk=response.json()["id"])
+        self.assertEqual((task.creator_id, task.is_mayor_task), (self.admin.pk, False))
+        self.assertTrue(task.audit_entries.filter(channel="TELEGRAM", action="Topshiriq yaratildi").exists())
+
+    def test_create_respects_permissions(self):
+        self.assertEqual(self.create("902").status_code, 403)
+        social = {"direction": str(self.social.pk), "executor": str(self.other_executor.pk), "group": None}
+        self.assertEqual(self.create("901", **social).status_code, 403)
+        User.objects.filter(pk=self.executor.pk).update(extra_permissions=["CREATE_TASK"])
+        self.assertEqual(self.create("902").status_code, 201)

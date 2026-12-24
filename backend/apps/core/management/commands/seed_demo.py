@@ -118,5 +118,5 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS("Demo ma'lumotlar yaratildi."))
         self.stdout.write("Telefonlar (SMS kod bilan kirish uchun):")
         for user in User.objects.exclude(phone="").order_by("phone"):
-            self.stdout.write(f"  {user.phone}  {user.username:<10} {user.get_role_display()}")
+            self.stdout.write(f"  {user.phone}  {user.username:<10} {user.role_name}")
         self.stdout.write(f"Parol (faqat AUTH_PASSWORD_LOGIN_ENABLED=true bo'lsa): {password}")

@@ -25,6 +25,10 @@ export interface ApiUser {
   username: string;
   full_name: string;
   role: Role;
+  role_name: string;
+  extra_permissions: string[];
+  denied_permissions: string[];
+  can_execute: boolean;
   position: string;
   direction: string | null;
   direction_name?: string | null;
@@ -42,6 +46,8 @@ export function mapUser(user: ApiUser): User {
     id: user.id,
     fullName: user.full_name,
     role: user.role,
+    roleName: user.role_name,
+    permissions: user.permissions ?? [],
     position: user.position,
     directionId: opt(user.direction),
     mahallaId: opt(user.mahalla),

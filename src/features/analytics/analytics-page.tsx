@@ -4,6 +4,7 @@ import { useState } from "react";
 
 
 import { directions } from "../../shared/api/reference";
+import { hasPermission, PERMISSIONS } from "../../shared/constants/permissions";
 import { useSessionStore } from "../auth/session.store";
 import { useTaskStore, canViewTask } from "../tasks/task.store";
 
@@ -68,7 +69,7 @@ export function AnalyticsPage() {
     mode === "direction"
       ? directions
           .filter((item) =>
-            user.role !== "DEPUTY" ||
+            hasPermission(user, PERMISSIONS.VIEW_ALL_TASKS) ||
             item.id === user.directionId,
           )
           .filter((item) => !direction || item.id === direction)
@@ -164,7 +165,7 @@ export function AnalyticsPage() {
           onToChange={setTo}
         />
 
-        {user.role !== "DEPUTY" && (
+        {hasPermission(user, PERMISSIONS.VIEW_ALL_TASKS) && (
           <OfficeSelect
             aria-label="Yo'nalish"
             value={direction}
@@ -234,7 +235,7 @@ export function AnalyticsPage() {
             {directions
               .filter(
                 (item) =>
-                  user.role !== "DEPUTY" ||
+                  hasPermission(user, PERMISSIONS.VIEW_ALL_TASKS) ||
                   item.id === user.directionId,
               )
               .filter(

@@ -3,7 +3,8 @@ import { OfficeTooltipProvider } from "./shared/components/overlays/office-toolt
 import { BrowserRouter, Routes, Route, Link } from "react-router-dom";
 import { MainLayout } from "./app/layouts/main-layout";
 import { ProtectedRoute } from "./app/router/protected-route";
-import { RoleGuard } from "./app/router/role-guard";
+import { PermissionGuard } from "./app/router/permission-guard";
+import { SECTION_ACCESS } from "./shared/constants/permissions";
 import { LoginPage } from "./features/auth/login-page";
 
 const AuditPage = lazy(() =>
@@ -15,6 +16,24 @@ const AuditPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import("./features/settings/settings-page").then((module) => ({
     default: module.SettingsPage,
+  })),
+);
+
+const RolesPage = lazy(() =>
+  import("./features/roles/roles-page").then((module) => ({
+    default: module.RolesPage,
+  })),
+);
+
+const DirectionsPage = lazy(() =>
+  import("./features/directions/directions-page").then((module) => ({
+    default: module.DirectionsPage,
+  })),
+);
+
+const SystemPage = lazy(() =>
+  import("./features/system/system-page").then((module) => ({
+    default: module.SystemPage,
   })),
 );
 
@@ -124,39 +143,63 @@ function App() {
             <Route
               path="audit"
               element={
-                <RoleGuard
-                  allowedRoles={["ADMIN", "MAYOR", "FINAL_SIGNER", "DEPUTY"]}
-                >
+                <PermissionGuard anyOf={SECTION_ACCESS.audit}>
                   <AuditPage />
-                </RoleGuard>
+                </PermissionGuard>
               }
             />
 
             <Route
               path="settings"
               element={
-                <RoleGuard allowedRoles={["ADMIN"]}>
+                <PermissionGuard anyOf={SECTION_ACCESS.settings}>
                   <SettingsPage />
-                </RoleGuard>
+                </PermissionGuard>
               }
             />
 
+            <Route
+              path="roles"
+              element={
+                <PermissionGuard anyOf={SECTION_ACCESS.roles}>
+                  <RolesPage />
+                </PermissionGuard>
+              }
+            />
+
+            <Route
+              path="directions"
+              element={
+                <PermissionGuard anyOf={SECTION_ACCESS.directions}>
+                  <DirectionsPage />
+                </PermissionGuard>
+              }
+            />
+
+            <Route
+              path="system"
+              element={
+                <PermissionGuard anyOf={SECTION_ACCESS.system}>
+                  <SystemPage />
+                </PermissionGuard>
+              }
+            />
 
             <Route
               path="users"
               element={
-                <RoleGuard allowedRoles={["MAYOR", "ADMIN", "FINAL_SIGNER"]}>
+                <PermissionGuard anyOf={SECTION_ACCESS.users}>
                   <UsersPage />
-                </RoleGuard>
+                </PermissionGuard>
               }
             />
 
             <Route
               path="groups"
               element={
-                <RoleGuard allowedRoles={["MAYOR", "ADMIN", "FINAL_SIGNER"]}>
+                <PermissionGuard anyOf={SECTION_ACCESS.groups}>
                   <GroupsPage />
-                </RoleGuard>
+                </PermissionGuard>
               }
             />
 
@@ -164,109 +207,81 @@ function App() {
               <Route
                 path="analytics"
                 element={
-                  <RoleGuard allowedRoles={["MAYOR", "FINAL_SIGNER", "DEPUTY"]}>
+                  <PermissionGuard anyOf={SECTION_ACCESS.analytics}>
                     <AnalyticsPage />
-                  </RoleGuard>
+                  </PermissionGuard>
                 }
               />
 
               <Route
                 path="mahallas"
                 element={
-                  <RoleGuard allowedRoles={["MAYOR", "FINAL_SIGNER", "ADMIN"]}>
+                  <PermissionGuard anyOf={SECTION_ACCESS.mahallas}>
                     <MahallasPage />
-                  </RoleGuard>
+                  </PermissionGuard>
                 }
               />
 
               <Route
                 path="extensions"
                 element={
-                  <RoleGuard
-                    allowedRoles={[
-                      "MAYOR",
-                      "FINAL_SIGNER",
-                      "DEPUTY",
-                      "EXECUTOR",
-                    ]}
-                  >
+                  <PermissionGuard anyOf={SECTION_ACCESS.extensions}>
                     <ExtensionsPage />
-                  </RoleGuard>
+                  </PermissionGuard>
                 }
               />
 
               <Route
                 path="unclassified"
                 element={
-                  <RoleGuard allowedRoles={["FINAL_SIGNER", "DEPUTY"]}>
+                  <PermissionGuard anyOf={SECTION_ACCESS.unclassified}>
                     <UnclassifiedPage />
-                  </RoleGuard>
+                  </PermissionGuard>
                 }
               />
 
               <Route
                 path="documents"
                 element={
-                  <RoleGuard
-                    allowedRoles={[
-                      "MAYOR",
-                      "FINAL_SIGNER",
-                      "DEPUTY",
-                      "EXECUTOR",
-                    ]}
-                  >
+                  <PermissionGuard anyOf={SECTION_ACCESS.documents}>
                     <DocumentsPage />
-                  </RoleGuard>
+                  </PermissionGuard>
                 }
               />
 
               <Route
                 path="approvals"
                 element={
-                  <RoleGuard allowedRoles={["FINAL_SIGNER", "DEPUTY"]}>
+                  <PermissionGuard anyOf={SECTION_ACCESS.approvals}>
                     <ApprovalsPage />
-                  </RoleGuard>
+                  </PermissionGuard>
                 }
               />
 
               <Route
                 path="tasks"
                 element={
-                  <RoleGuard
-                    allowedRoles={[
-                      "MAYOR",
-                      "FINAL_SIGNER",
-                      "DEPUTY",
-                      "EXECUTOR",
-                    ]}
-                  >
+                  <PermissionGuard anyOf={SECTION_ACCESS.tasks}>
                     <TasksPage />
-                  </RoleGuard>
+                  </PermissionGuard>
                 }
               />
 
               <Route
                 path="tasks/new"
                 element={
-                  <RoleGuard allowedRoles={["MAYOR", "FINAL_SIGNER", "DEPUTY"]}>
+                  <PermissionGuard anyOf={SECTION_ACCESS.createTask}>
                     <CreateTaskPage />
-                  </RoleGuard>
+                  </PermissionGuard>
                 }
               />
 
               <Route
                 path="tasks/:taskId"
                 element={
-                  <RoleGuard
-                    allowedRoles={[
-                      "MAYOR",
-                      "FINAL_SIGNER",
-                      "DEPUTY",
-                      "EXECUTOR",
-                    ]}
-                  >
+                  <PermissionGuard anyOf={SECTION_ACCESS.tasks}>
                     <TaskDetailPage />
-                  </RoleGuard>
+                  </PermissionGuard>
                 }
               />
 

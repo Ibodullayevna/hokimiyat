@@ -121,7 +121,7 @@ class TaskWorkflowTests(APITestBase):
         self.assertEqual(ids(self.final), {finance_task["id"], social_task["id"]})
         self.assertEqual(ids(self.deputy), {finance_task["id"]})
         self.assertEqual(ids(self.executor), {finance_task["id"]})
-        self.assertEqual(ids(self.admin), set())
+        self.assertEqual(ids(self.admin), {finance_task["id"], social_task["id"]})
 
         self.auth(self.executor)
         self.assertEqual(self.client.get(f"/api/v1/tasks/{social_task['id']}/").status_code, 404)
@@ -213,7 +213,7 @@ class TaskWorkflowTests(APITestBase):
         response = self.client.post(self.url(task, "comments/"), {"text": "Savol bor"}, format="json")
         self.assertEqual(response.status_code, 201)
         self.assertEqual(len(self.client.get(self.url(task, "comments/")).json()), 1)
-        self.auth(self.admin)
+        self.auth(self.other_deputy)
         self.assertEqual(self.client.post(self.url(task, "comments/"), {"text": "x"}, format="json").status_code, 404)
 
     def test_bulk_sign_requires_viewed_documents(self):

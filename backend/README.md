@@ -120,7 +120,8 @@ Har bir so'rovda: `Authorization: Bearer <access>`.
 | Telegram ro'yxatdan o'tish | `GET/POST registration-requests/`, `POST registration-requests/{id}/approve/`, `reject/` |
 | Tashkiliy tuzilma | `directions/`, `mahallas/`, `groups/` CRUD |
 | Audit | `GET audit/` (filtrlar: `category`, `actor`, `task`, `occurred_from`, `occurred_to`) |
-| Boshqalar | `GET dashboard/`, `GET/PUT/PATCH settings/`, `GET roles/`, `GET health/` |
+| Boshqalar | `GET dashboard/`, `GET/PUT/PATCH settings/`, `GET health/`, `GET system/info/` (versiya, yuklangan vaqt) |
+| Rollar | `roles/` CRUD, `GET permissions/` (ruxsatlar ro'yxati); xodimda `role`, `extra_permissions`, `denied_permissions` |
 
 Fayllar: hujjat serializer'laridagi `url`/`original_url` imzolangan havola (`files/<token>/`, 1 soat amal qiladi),
 shuning uchun `<img>`/`<iframe>` JWT sarlavhasiz ochishi mumkin. `?download=1` faylni yuklab olish sifatida beradi.
@@ -139,8 +140,9 @@ NEW ──accept (ijrochi)──▶ IN_PROGRESS ──submit──▶ DEPUTY_REV
 istalgan ochiq holat ──cancel──▶ CANCELLED
 ```
 
-- Rollar va ruxsatlar `apps/core/permissions.py` da — frontenddagi `permissions.ts` bilan bir xil.
-- Ko'rinish: O'rinbosar — faqat o'z yo'nalishi, Ijrochi — faqat o'ziga biriktirilgan, Admin — topshiriqlarni ko'rmaydi.
+- Ruxsatlar ro'yxati `apps/core/permissions.py` da (kodlari frontenddagi `permissions.ts` bilan bir xil), rollar esa bazada (`AccessRole`).
+- Xodim ruxsatlari = rol + `extra_permissions` − `denied_permissions`. Yangi qoida yozganda rolni emas, `has_permission(user, Perm.X)` ni tekshiring.
+- Ko'rinish: `VIEW_ALL_TASKS` — hammasi, `VIEW_DIRECTION_TASKS` — o'z yo'nalishi, aks holda faqat o'ziga berilgan va o'zi yaratgan topshiriqlar.
 - Imzo qo'yilgandan keyin yangi hujjat yuklansa, yangi imzo bosqichi boshlanadi (qayta imzolash).
 - Bosqich muddati o'tib ketgan bo'lsa, holat o'zgarganda kechikish (`delays`) yoziladi.
 - Vakolat berilganda o'rinbosar xodim egasining nomidan ishlaydi; imzoda `on_behalf_of` saqlanadi.

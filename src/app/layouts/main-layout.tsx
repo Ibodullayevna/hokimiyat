@@ -11,6 +11,9 @@ import {
   Layers,
   History,
   Settings,
+  KeyRound,
+  Network,
+  Server,
   Menu,
   X,
   CalendarClock,
@@ -35,11 +38,11 @@ import {
 import {
   useSessionStore,
 } from "../../features/auth/session.store";
-import { useTaskStore, canViewTask } from "../../features/tasks/task.store";
+import { useTaskStore, canSignTask, canViewTask } from "../../features/tasks/task.store";
 import {
-  ROLES,
-  ROLE_LABELS,
-  type Role,
+  hasAnyPermission,
+  SECTION_ACCESS,
+  type Permission,
 } from "../../shared/constants/permissions";
 import { cn } from "../../shared/lib/utils";
 
@@ -47,7 +50,8 @@ interface NavigationItem {
   to: string;
   label: string;
   icon: LucideIcon;
-  roles: Role[];
+  /** Any of these shows the item; null: everyone. */
+  anyOf: Permission[] | null;
 }
 
 interface NavigationGroup {
@@ -63,37 +67,37 @@ const navigationGroups: NavigationGroup[] = [
         to: "/",
         label: "Bosh sahifa",
         icon: LayoutDashboard,
-        roles: Object.values(ROLES),
+        anyOf: null,
       },
       {
         to: "/tasks",
         label: "Topshiriqlar",
         icon: ClipboardList,
-        roles: ["MAYOR", "FINAL_SIGNER", "DEPUTY", "EXECUTOR"],
+        anyOf: SECTION_ACCESS.tasks,
       },
       {
         to: "/approvals",
         label: "Imzo navbati",
         icon: PenLine,
-        roles: ["FINAL_SIGNER", "DEPUTY"],
+        anyOf: SECTION_ACCESS.approvals,
       },
       {
         to: "/documents",
         label: "Elektron hujjatlar",
         icon: FileText,
-        roles: ["MAYOR", "FINAL_SIGNER", "DEPUTY", "EXECUTOR"],
+        anyOf: SECTION_ACCESS.documents,
       },
       {
         to: "/extensions",
         label: "Muddat so'rovlari",
         icon: CalendarClock,
-        roles: ["MAYOR", "FINAL_SIGNER", "DEPUTY", "EXECUTOR"],
+        anyOf: SECTION_ACCESS.extensions,
       },
       {
         to: "/unclassified",
         label: "Saralanmagan",
         icon: FolderOpen,
-        roles: ["FINAL_SIGNER", "DEPUTY"],
+        anyOf: SECTION_ACCESS.unclassified,
       },
     ],
   },
@@ -104,19 +108,19 @@ const navigationGroups: NavigationGroup[] = [
         to: "/analytics",
         label: "Tahlil va hisobotlar",
         icon: ChartNoAxesCombined,
-        roles: ["MAYOR", "FINAL_SIGNER", "DEPUTY"],
+        anyOf: SECTION_ACCESS.analytics,
       },
       {
         to: "/mahallas",
         label: "Mahallalar",
         icon: MapPin,
-        roles: ["MAYOR", "FINAL_SIGNER", "ADMIN"],
+        anyOf: SECTION_ACCESS.mahallas,
       },
       {
         to: "/audit",
         label: "Harakatlar jurnali",
         icon: History,
-        roles: ["MAYOR", "FINAL_SIGNER", "DEPUTY", "ADMIN"],
+        anyOf: SECTION_ACCESS.audit,
       },
     ],
   },
@@ -127,19 +131,37 @@ const navigationGroups: NavigationGroup[] = [
         to: "/users",
         label: "Foydalanuvchilar",
         icon: Users,
-        roles: ["MAYOR", "ADMIN", "FINAL_SIGNER"],
+        anyOf: SECTION_ACCESS.users,
       },
       {
         to: "/groups",
         label: "Telegram guruhlari",
         icon: Layers,
-        roles: ["MAYOR", "ADMIN", "FINAL_SIGNER"],
+        anyOf: SECTION_ACCESS.groups,
+      },
+      {
+        to: "/directions",
+        label: "Yo'nalishlar",
+        icon: Network,
+        anyOf: SECTION_ACCESS.directions,
+      },
+      {
+        to: "/roles",
+        label: "Rollar va ruxsatlar",
+        icon: KeyRound,
+        anyOf: SECTION_ACCESS.roles,
       },
       {
         to: "/settings",
         label: "Sozlamalar",
         icon: Settings,
-        roles: ["ADMIN"],
+        anyOf: SECTION_ACCESS.settings,
+      },
+      {
+        to: "/system",
+        label: "Tizim ma'lumotlari",
+        icon: Server,
+        anyOf: SECTION_ACCESS.system,
       },
     ],
   },
@@ -217,9 +239,7 @@ export function MainLayout() {
   ).length;
 
   const approvalCount = visibleTasks.filter((task) =>
-    user.role === "FINAL_SIGNER"
-      ? task.status === "FINAL_REVIEW"
-      : user.role === "DEPUTY" && task.status === "DEPUTY_REVIEW",
+    canSignTask(task, user),
   ).length;
 
   const initial = user.fullName.trim().charAt(0).toUpperCase();
@@ -301,7 +321,7 @@ export function MainLayout() {
         <nav className="sidebar-scroll min-h-0 flex-1 overflow-y-auto px-3 py-3">
           {navigationGroups.map((group) => {
             const items = group.items.filter((item) =>
-              item.roles.includes(user.role),
+              !item.anyOf || hasAnyPermission(user, item.anyOf),
             );
 
             if (!items.length) return null;
@@ -408,7 +428,7 @@ export function MainLayout() {
               <p className="truncate text-sm font-medium">{user.fullName}</p>
 
               <p className="mt-1 text-xs text-sidebar-muted">
-                {ROLE_LABELS[user.role]}
+                {user.roleName}
               </p>
             </div>
           </div>
@@ -488,7 +508,7 @@ export function MainLayout() {
                   </p>
 
                   <p className="mt-0.5 text-[10px] text-muted-foreground">
-                    {ROLE_LABELS[user.role]}
+                    {user.roleName}
                   </p>
                 </div>
 
@@ -507,7 +527,7 @@ export function MainLayout() {
                     <p className="font-semibold">{user.fullName}</p>
 
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {ROLE_LABELS[user.role]}
+                      {user.roleName}
                     </p>
                   </div>
 

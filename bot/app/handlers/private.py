@@ -16,6 +16,15 @@ router = Router(name="private")
 router.message.filter(F.chat.type == "private")
 
 
+@router.message.outer_middleware()
+async def leave_dialogue(handler, event: Message, data: dict):
+    """A menu button or command ends an unfinished task dialogue instead of being taken as its answer."""
+    text = event.text or ""
+    if text in ui.MENU_BUTTONS or text.startswith("/"):
+        await data["state"].clear()
+    return await handler(event, data)
+
+
 async def _load_user(message: Message, api: BackendApi) -> dict | None:
     try:
         user = await api.user(message.from_user.id)
@@ -34,7 +43,7 @@ async def start(message: Message, command: CommandObject, api: BackendApi, confi
     user = await _load_user(message, api)
     if user is None:
         return
-    await message.answer(ui.welcome_linked(user), reply_markup=ui.main_menu())
+    await message.answer(ui.welcome_linked(user), reply_markup=ui.main_menu(user))
     if task_id:
         markup = ui.inline([ui.app_button(config, "📱 Topshiriqni ochish", f"tasks/{task_id}")])
         await message.answer(
@@ -64,7 +73,7 @@ async def contact(message: Message, api: BackendApi):
         return
     user = await api.user(message.from_user.id)
     await message.answer("✅ Telegram hisobingiz xodim profilingizga bog'landi.")
-    await message.answer(ui.welcome_linked(user), reply_markup=ui.main_menu())
+    await message.answer(ui.welcome_linked(user), reply_markup=ui.main_menu(user))
 
 
 async def _request_registration(message: Message, api: BackendApi, phone: str):

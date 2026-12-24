@@ -10,15 +10,18 @@ from rest_framework.response import Response
 
 from apps.accounts.models import User
 from apps.core.exceptions import WorkflowError
-from apps.core.permissions import IsTelegramBot
+from apps.core.permissions import IsTelegramBot, Perm, users_with_permission
 from apps.organization.models import TelegramGroup
 from apps.tasks import services as task_services
-from apps.tasks.models import CLOSED_STATUSES, Task
+from apps.tasks.models import CLOSED_STATUSES, DocumentRequirement, Task
 from apps.tasks.serializers import TaskDocumentSerializer
 
 from .models import Notification, TaskGroupMessage, TelegramGroupMember
 from .serializers import (
     BotGroupSerializer,
+    BotTaskCreateSerializer,
+    BotTaskOptionsSerializer,
+    BotTaskSerializer,
     BotUserSerializer,
     GroupMemberSerializer,
     GroupMemberSyncSerializer,
@@ -221,7 +224,16 @@ class BotUserView(BotView):
     def get(self, request, telegram_id: str):
         user = User.objects.filter(telegram_id=telegram_id, is_active=True).first()
         if user is None:
-            return Response({"linked": False, "full_name": None, "role": None, "unread_notifications": 0, "tasks": []})
+            return Response(
+                {
+                    "linked": False,
+                    "full_name": None,
+                    "role": None,
+                    "can_create_task": False,
+                    "unread_notifications": 0,
+                    "tasks": [],
+                }
+            )
         tasks = (
             task_services.visible_tasks(user)
             .exclude(status__in=CLOSED_STATUSES)
@@ -233,8 +245,71 @@ class BotUserView(BotView):
         data = {
             "linked": True,
             "full_name": user.full_name,
-            "role": user.get_role_display(),
+            "role": user.role_name,
+            "can_create_task": task_services.creatable_directions(user).exists(),
             "unread_notifications": Notification.objects.filter(recipient=user, read_at__isnull=True).count(),
             "tasks": list(tasks),
         }
         return Response(BotUserSerializer(data).data)
+
+
+def _linked_user(telegram_id: str) -> User:
+    user = User.objects.filter(telegram_id=telegram_id, is_active=True).first()
+    if user is None:
+        raise WorkflowError("Telegram hisobingiz tizimga bog'lanmagan. /start ni bosing.", 403)
+    return user
+
+
+@extend_schema(
+    tags=["bot"],
+    responses=BotTaskOptionsSerializer,
+    summary="Botda topshiriq yaratish uchun tanlovlar (X-Bot-Secret)",
+    description="Foydalanuvchi topshiriq bera oladigan yo'nalishlar, ularning ijrochilari va faol guruhlari.",
+    parameters=[OpenApiParameter("telegram_id", str, OpenApiParameter.PATH)],
+    auth=[],
+)
+class BotTaskOptionsView(BotView):
+    serializer_class = BotTaskOptionsSerializer
+
+    def get(self, request, telegram_id: str):
+        directions = list(task_services.creatable_directions(_linked_user(telegram_id)))
+        if not directions:
+            raise WorkflowError("Topshiriq yaratishga ruxsat yo'q.", 403)
+        executors: dict = {}
+        for employee in users_with_permission(Perm.ACCEPT_TASK):
+            executors.setdefault(employee.direction_id, []).append(employee)
+        groups: dict = {}
+        for group in TelegramGroup.objects.filter(status=TelegramGroup.Status.ACTIVE, direction__in=directions):
+            groups.setdefault(group.direction_id, []).append(group)
+        data = {
+            "directions": [
+                {
+                    "id": direction.pk,
+                    "name": direction.name,
+                    "executors": executors.get(direction.pk, []),
+                    "groups": groups.get(direction.pk, []),
+                }
+                for direction in directions
+            ],
+            "requirements": [{"value": value, "label": label} for value, label in DocumentRequirement.choices],
+        }
+        return Response(BotTaskOptionsSerializer(data).data)
+
+
+@extend_schema(
+    tags=["bot"],
+    request=BotTaskCreateSerializer,
+    responses={201: BotTaskSerializer},
+    summary="Botdan topshiriq yaratish (X-Bot-Secret)",
+    description="Topshiriq `telegram_id` egasi nomidan, uning ruxsatlari bilan yaratiladi.",
+    auth=[],
+)
+class BotTaskCreateView(BotView):
+    serializer_class = BotTaskCreateSerializer
+
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        task = task_services.create_task(_linked_user(data.pop("telegram_id")), data, channel="TELEGRAM")
+        return Response(BotTaskSerializer(task).data, status=status.HTTP_201_CREATED)

@@ -77,11 +77,11 @@ Guruh ID sini bilish uchun guruhda `/id` yozing. Bot guruhdan chiqarilsa, guruh 
 2. «📱 Telefon raqamni yuborish» tugmasi orqali **o'z** raqamini yuboradi.
 3. Raqam xodimlar ro'yxatida bo'lsa — hisob darhol bog'lanadi va hali kirmagan xodim avtomatik faollashadi. Bloklangan xodim kira olmaydi. Raqam ro'yxatda bo'lmasa — administratorga ro'yxatdan o'tish so'rovi ketadi (web → Xodimlar → Telegram so'rovlari).
 
-Bog'langan xodimga menyu chiqadi: **📋 Topshiriqlarim**, **🔔 Bildirishnomalar**, **👤 Profil**, **❓ Yordam**, hamda pastki chap burchakda **«Ilova»** tugmasi (Mini App).
+Bog'langan xodimga menyu chiqadi: **📋 Topshiriqlarim**, **🔔 Bildirishnomalar**, **👤 Profil**, **❓ Yordam**, topshiriq yaratish ruxsati borlarga **➕ Topshiriq yaratish**, hamda pastki chap burchakda **«Ilova»** tugmasi (Mini App).
 
 ## 6. Topshiriq oqimi
 
-1. **Topshiriq yaratiladi** (web yoki API) va unga Telegram guruh tanlanadi.
+1. **Topshiriq yaratiladi**: webda yoki botda (**➕ Topshiriq yaratish** tugmasi yoki `/new`). Bot yo'nalish, ijrochi, guruh, nom, matn, hisobot turi va muddatni ketma-ket so'raydi. Ruxsat yangi berilgan bo'lsa, tugma `/start` dan keyin chiqadi. Telegram guruh ixtiyoriy.
 2. Bot guruhga xabar yuboradi: raqam, nom, tavsif, ijrochi, yo'nalish, mahalla, muddat, talab va **«📱 Topshiriqni ochish»** tugmasi. Talab **jonli foto** bo'lsa tugma **«📸 Jonli foto yuborish»** bo'ladi.
 3. Ijrochiga shaxsiy xabar keladi (ilovani ochadigan tugma bilan).
 4. Tugma bosilganda Mini App ochiladi, foydalanuvchi `initData` bilan avtomatik kiradi va to'g'ridan-to'g'ri o'sha topshiriq sahifasiga o'tadi.
@@ -114,6 +114,8 @@ Mini App Telegram mavzusiga (yorug'/qorong'i) moslashadi, Telegram'ning «Orqaga
 | POST | `/api/v1/bot/groups/members/` | Guruh a'zosini qayd etish |
 | POST | `/api/v1/bot/groups/upload/` | Guruhdagi rasm/hujjatni topshiriqqa biriktirish |
 | GET | `/api/v1/bot/users/<telegram_id>/` | Xodim, faol topshiriqlar, o'qilmagan xabarlar |
+| GET | `/api/v1/bot/users/<telegram_id>/task-options/` | Topshiriq yaratish uchun yo'nalish, ijrochi va guruhlar |
+| POST | `/api/v1/bot/tasks/` | Xodim nomidan topshiriq yaratish |
 | POST | `/api/v1/auth/telegram/link/` | Telefon raqami orqali hisobni bog'lash |
 | POST | `/api/v1/registration-requests/` | Ro'yxatdan o'tish so'rovi |
 | POST | `/api/v1/inbox/receive/` | Tasniflanmagan hujjat |

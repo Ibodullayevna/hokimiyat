@@ -18,7 +18,8 @@ import { useSessionStore } from "../auth/session.store";
 import { useTaskStore, canViewTask } from "../tasks/task.store";
 
 import { directions } from "../../shared/api/reference";
-import { ROLE_LABELS } from "../../shared/constants/permissions";
+import { hasAnyPermission, hasPermission, PERMISSIONS, SECTION_ACCESS } from "../../shared/constants/permissions";
+import { useRoleName } from "../roles/roles.store";
 
 import { calculateMetrics } from "../analytics/analytics.utils";
 import { formatDate } from "../tasks/task.constants";
@@ -47,9 +48,12 @@ export function EmployeeProfile({
     (state) => state.mahallas,
   );
 
+  const roleName = useRoleName();
+
   if (!user) return null;
 
-  const admin = user.role === "ADMIN";
+  const admin = hasPermission(user, PERMISSIONS.MANAGE_USERS);
+  const showTasks = hasAnyPermission(user, SECTION_ACCESS.tasks);
 
   const mahalla = mahallas.find(
     (item) => item.id === employee.mahallaId,
@@ -83,7 +87,12 @@ export function EmployeeProfile({
       return task.creatorId === employee.id;
     }
 
-    return false;
+    // Custom roles and administrators: anything the employee took part in.
+    return (
+      task.executorId === employee.id ||
+      task.creatorId === employee.id ||
+      task.signatures.some((signature) => signature.signerId === employee.id)
+    );
   });
 
   const metrics = calculateMetrics(related);
@@ -187,7 +196,7 @@ export function EmployeeProfile({
               </h3>
 
               <p className="mt-1.5 text-sm text-[#bcd5cb]">
-                {ROLE_LABELS[employee.role]}
+                {roleName(employee.role)}
               </p>
             </div>
 
@@ -227,7 +236,7 @@ export function EmployeeProfile({
           })}
         </div>
 
-        {!admin && employee.role !== "ADMIN" && (
+        {showTasks && (
           <>
             <div className="rounded-[18px] border p-5">
               <h3 className="mb-5 text-sm font-semibold">

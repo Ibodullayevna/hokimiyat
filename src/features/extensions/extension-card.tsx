@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 
+import { hasPermission, PERMISSIONS } from "../../shared/constants/permissions";
 import type { Task, User } from "../../shared/types/domain";
 
 import type { ExtensionRequest } from "./extension.store";
@@ -126,7 +127,7 @@ export function ExtensionCard({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {user.role === "DEPUTY" && request.status === "DEPUTY_REVIEW" && (
+            {hasPermission(user, PERMISSIONS.REVIEW_EXTENSION) && request.status === "DEPUTY_REVIEW" && (
               <button
                 type="button"
                 className={primary}
@@ -137,7 +138,7 @@ export function ExtensionCard({
               </button>
             )}
 
-            {user.role === "FINAL_SIGNER" &&
+            {hasPermission(user, PERMISSIONS.APPROVE_EXTENSION) &&
               request.status === "FINAL_REVIEW" && (
                 <>
                   <button

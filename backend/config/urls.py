@@ -4,6 +4,7 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, Spec
 from rest_framework.routers import DefaultRouter
 
 from apps.accounts.views import (
+    AccessRoleViewSet,
     ChangePasswordView,
     DelegationViewSet,
     LoginView,
@@ -11,6 +12,7 @@ from apps.accounts.views import (
     MeView,
     OtpRequestView,
     OtpVerifyView,
+    PermissionCatalogueView,
     RefreshView,
     RegistrationRequestViewSet,
     TelegramLinkView,
@@ -19,14 +21,23 @@ from apps.accounts.views import (
     VerifyView,
 )
 from apps.audit.views import AuditEntryViewSet
-from apps.bot.views import BotUserView, GroupMemberSyncView, GroupSyncView, GroupUploadView, NotificationViewSet
-from apps.core.views import HealthView, PlatformSettingsView, RolesView
+from apps.bot.views import (
+    BotTaskCreateView,
+    BotTaskOptionsView,
+    BotUserView,
+    GroupMemberSyncView,
+    GroupSyncView,
+    GroupUploadView,
+    NotificationViewSet,
+)
+from apps.core.views import HealthView, PlatformSettingsView, SystemInfoView
 from apps.organization.views import DirectionViewSet, MahallaViewSet, TelegramGroupViewSet
 from apps.tasks.files import FileDownloadView
 from apps.tasks.views import DashboardView, ExtensionRequestViewSet, InboxDocumentViewSet, TaskViewSet
 
 router = DefaultRouter()
 router.register("users", UserViewSet, basename="user")
+router.register("roles", AccessRoleViewSet, basename="role")
 router.register("delegations", DelegationViewSet, basename="delegation")
 router.register("registration-requests", RegistrationRequestViewSet, basename="registration-request")
 router.register("directions", DirectionViewSet, basename="direction")
@@ -55,6 +66,8 @@ bot_patterns = [
     path("groups/sync/", GroupSyncView.as_view(), name="bot-group-sync"),
     path("groups/members/", GroupMemberSyncView.as_view(), name="bot-group-member"),
     path("groups/upload/", GroupUploadView.as_view(), name="bot-group-upload"),
+    path("tasks/", BotTaskCreateView.as_view(), name="bot-task-create"),
+    path("users/<str:telegram_id>/task-options/", BotTaskOptionsView.as_view(), name="bot-task-options"),
     path("users/<str:telegram_id>/", BotUserView.as_view(), name="bot-user"),
 ]
 
@@ -63,7 +76,8 @@ api_v1 = [
     path("bot/", include(bot_patterns)),
     path("dashboard/", DashboardView.as_view(), name="dashboard"),
     path("settings/", PlatformSettingsView.as_view(), name="settings"),
-    path("roles/", RolesView.as_view(), name="roles"),
+    path("permissions/", PermissionCatalogueView.as_view(), name="permissions"),
+    path("system/info/", SystemInfoView.as_view(), name="system-info"),
     path("health/", HealthView.as_view(), name="health"),
     path("files/<str:token>/", FileDownloadView.as_view(), name="file-download"),
     path("", include(router.urls)),

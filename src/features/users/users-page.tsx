@@ -21,10 +21,11 @@ import { useDelegationStore } from "../delegations/delegation.store";
 
 import type { ManagedEmployee } from "../administration/types/administration.types";
 
+import { useRoleName, useRolesStore } from "../roles/roles.store";
 import { EmployeeDialog } from "./employee-dialog";
 import { DelegationDialog } from "../delegations/delegation-dialog";
 
-import { ROLE_LABELS } from "../../shared/constants/permissions";
+import { hasPermission, PERMISSIONS } from "../../shared/constants/permissions";
 
 import { PageHeader } from "../../shared/components/layout/page-header";
 import { SearchInput } from "../../shared/components/filters/search-input";
@@ -54,6 +55,9 @@ export function UsersPage() {
   const [delegation, setDelegation] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
 
+  const roles = useRolesStore((state) => state.roles);
+  const roleName = useRoleName();
+
   const registrations = useRegistrationStore(
     (state) => state.requests,
   );
@@ -63,7 +67,8 @@ export function UsersPage() {
 
   if (!user) return null;
 
-  const admin = user.role === "ADMIN";
+  const admin = hasPermission(user, PERMISSIONS.MANAGE_USERS);
+  const delegates = hasPermission(user, PERMISSIONS.MANAGE_DELEGATIONS);
   const mayor = user.role === "MAYOR";
   const today = tashkentDate(new Date());
 
@@ -154,8 +159,8 @@ export function UsersPage() {
             : "Xodimlar, tizim rollari va vaqtinchalik vakolatlar."
         }
         actions={
-          admin && (
-            <>
+          <>
+            {admin && (
               <button
                 type="button"
                 onClick={() => setImportOpen(true)}
@@ -164,6 +169,9 @@ export function UsersPage() {
                 <Upload size={17} />
                 Excel import
               </button>
+            )}
+
+            {delegates && (
               <button
                 onClick={() => setDelegation(true)}
                 className="inline-flex min-h-11 items-center gap-2 rounded-[14px] border bg-card px-4 text-sm font-medium text-primary hover:bg-accent"
@@ -171,7 +179,9 @@ export function UsersPage() {
                 <ShieldCheck size={18} />
                 Vakolat berish
               </button>
+            )}
 
+            {admin && (
               <button
                 className={primary}
                 onClick={() => {
@@ -182,8 +192,8 @@ export function UsersPage() {
                 <Plus size={18} />
                 Xodim qo'shish
               </button>
-            </>
-          )
+            )}
+          </>
         }
       />
 
@@ -308,7 +318,7 @@ export function UsersPage() {
                             : "Tugagan"}
                     </OfficeBadge>
 
-                    {admin && !item.revokedAt && item.end >= today && (
+                    {delegates && !item.revokedAt && item.end >= today && (
                       <button
                         onClick={() => {
                           revoke(item.id).catch((error: unknown) =>
@@ -349,9 +359,9 @@ export function UsersPage() {
               >
                 <option value="">Barcha rollar</option>
 
-                {Object.entries(ROLE_LABELS).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
+                {roles.map((item) => (
+                  <option key={item.code} value={item.code}>
+                    {item.name}
                   </option>
                 ))}
               </OfficeSelect>
@@ -364,7 +374,7 @@ export function UsersPage() {
                   rows: filtered.map((employee) => [
                     employee.fullName,
                     employee.position,
-                    ROLE_LABELS[employee.role],
+                    roleName(employee.role),
                     ACCESS_LABELS[employeeAccess(employee)],
                   ]),
                 }}
@@ -453,8 +463,16 @@ export function UsersPage() {
                                     : "info"
                             }
                           >
-                            {ROLE_LABELS[employee.role]}
+                            {roleName(employee.role)}
                           </OfficeBadge>
+
+                          {employee.extraPermissions.length + employee.deniedPermissions.length > 0 && (
+                            <p className="mt-1.5 text-xs text-muted-foreground">
+                              Shaxsiy ruxsatlar:
+                              {employee.extraPermissions.length > 0 && ` +${employee.extraPermissions.length}`}
+                              {employee.deniedPermissions.length > 0 && ` −${employee.deniedPermissions.length}`}
+                            </p>
+                          )}
                         </td>
 
                         <td className="px-5 py-4 text-muted-foreground">
@@ -535,7 +553,7 @@ export function UsersPage() {
         />
       )}
 
-      {delegation && admin && (
+      {delegation && delegates && (
         <DelegationDialog
           onClose={() => setDelegation(false)}
         />

@@ -18,7 +18,7 @@ import {
 import { Link } from "react-router-dom";
 
 import { useSessionStore } from "../auth/session.store";
-import { useTaskStore } from "../tasks/task.store";
+import { canViewTask, useTaskStore } from "../tasks/task.store";
 
 import {
   useAuditStore,
@@ -130,14 +130,11 @@ export function AuditPage() {
 
   if (!user) return null;
 
-  const admin = user.role === "ADMIN";
-  const deputy = user.role === "DEPUTY";
 
   const taskEvents: AuditEntry[] = tasks
     .filter(
       (task) =>
-        !deputy ||
-        task.directionId === user.directionId,
+        canViewTask(task, user),
     )
     .flatMap((task) =>
       task.timeline.map((event) => ({
@@ -146,11 +143,9 @@ export function AuditPage() {
         action: event.action,
         category: getCategory(event.action),
         occurredAt: event.occurredAt,
-        description: admin
-          ? undefined
-          : event.reason || task.title,
+        description: event.reason || task.title,
         reference: task.number,
-        taskId: admin ? undefined : task.id,
+        taskId: task.id,
         directionId: task.directionId,
         fromStatus: event.fromStatus,
         toStatus: event.toStatus,
@@ -160,14 +155,7 @@ export function AuditPage() {
 
   const all = [
     ...taskEvents,
-    ...entries.filter(
-      (entry) =>
-        !deputy ||
-        (
-          !!entry.directionId &&
-          entry.directionId === user.directionId
-        ),
-    ),
+    ...entries,
   ].sort(
     (a, b) =>
       Date.parse(b.occurredAt) -

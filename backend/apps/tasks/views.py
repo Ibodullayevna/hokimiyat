@@ -9,7 +9,7 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.core.permissions import IsTelegramBot, Role
+from apps.core.permissions import IsTelegramBot, Perm, has_permission
 
 from . import services
 from .models import (
@@ -89,12 +89,17 @@ class TaskFilter(django_filters.FilterSet):
         user = self.request.user
         query = Q(pk__in=[])
         for principal in services.principals_for(user):
-            if principal.role == Role.EXECUTOR:
-                query |= Q(executor=principal, status__in=[TaskStatus.NEW, TaskStatus.IN_PROGRESS, TaskStatus.RETURNED])
-            elif principal.role == Role.DEPUTY:
-                query |= Q(direction_id=principal.direction_id, status=TaskStatus.DEPUTY_REVIEW)
-            elif principal.role == Role.FINAL_SIGNER:
-                query |= Q(status=TaskStatus.FINAL_REVIEW)
+            query |= Q(executor=principal, status__in=[TaskStatus.NEW, TaskStatus.IN_PROGRESS, TaskStatus.RETURNED])
+            stages = [
+                stage
+                for stage, permission in (
+                    (TaskStatus.DEPUTY_REVIEW, Perm.FIRST_SIGN),
+                    (TaskStatus.FINAL_REVIEW, Perm.FINAL_SIGN),
+                )
+                if has_permission(principal, permission)
+            ]
+            if stages:
+                query |= Q(status__in=stages) & (services.principal_visibility(principal) or Q())
         return queryset.filter(query)
 
 

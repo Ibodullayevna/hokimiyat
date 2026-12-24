@@ -1,3 +1,12 @@
+from io import StringIO
+from unittest import mock
+
+from django.core.management import call_command
+
+from apps.accounts.models import User
+from apps.core import build
+from apps.core.models import Deployment
+from apps.core.permissions import Role
 from apps.core.testing import APITestBase
 
 
@@ -37,8 +46,44 @@ class PlatformTests(APITestBase):
 
     def test_roles(self):
         self.auth(self.executor)
-        roles = {row["role"]: row for row in self.client.get("/api/v1/roles/").json()}
+        roles = {row["code"]: row for row in self.client.get("/api/v1/roles/").json()["results"]}
         self.assertIn("ACCEPT_TASK", roles["EXECUTOR"]["permissions"])
+        self.assertEqual(roles["EXECUTOR"]["users_count"], 2)
+
+    def test_system_info_needs_permission(self):
+        self.auth(self.executor)
+        self.assertEqual(self.client.get("/api/v1/system/info/").status_code, 403)
+        call_command("record_deployment", stdout=StringIO())
+        call_command("record_deployment", stdout=StringIO())
+        self.auth(self.admin)
+        body = self.client.get("/api/v1/system/info/").json()
+        self.assertEqual(body["version"], build.app_version())
+        self.assertEqual(len(body["deployments"]), 1)
+        self.assertEqual(body["deployed_at"], body["deployments"][0]["deployed_at"])
+        with mock.patch.dict("os.environ", {"GIT_COMMIT": "abc1234"}):
+            call_command("record_deployment", stdout=StringIO())
+        self.assertEqual(Deployment.objects.count(), 2)
+
+    def test_direction_management(self):
+        self.auth(self.admin)
+        response = self.client.post("/api/v1/directions/", {"name": "Yangi yo'nalish"}, format="json")
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.json()["code"], "yangi-yonalish")
+        url = f"/api/v1/directions/{response.json()['id']}/"
+        self.assertEqual(self.client.post("/api/v1/directions/", {"name": "yangi YO'NALISH"}).status_code, 400)
+
+        # An executor cannot lead a direction; nor can a deputy of another one.
+        for user in (self.executor, self.other_deputy):
+            self.assertEqual(self.client.patch(url, {"deputy": str(user.pk)}, format="json").status_code, 400)
+        free = User.objects.create_user(username="free", full_name="Free", role=Role.DEPUTY)
+        self.assertEqual(self.client.patch(url, {"deputy": str(free.pk)}, format="json").status_code, 200)
+        free.refresh_from_db()
+        self.assertEqual(str(free.direction_id), response.json()["id"])
+
+        self.create_task()
+        self.auth(self.admin)
+        self.assertEqual(self.client.delete(f"/api/v1/directions/{self.finance.pk}/").status_code, 409)
+        self.assertEqual(self.client.delete(url).status_code, 204)
 
     def test_directions_read_any_write_admin(self):
         self.auth(self.executor)

@@ -89,6 +89,12 @@ class BackendApi:
             json={"telegram_id": str(telegram_id), "full_name": full_name, "phone": phone},
         )
 
+    async def task_options(self, telegram_id: int) -> dict:
+        return await self._request("GET", f"bot/users/{telegram_id}/task-options/")
+
+    async def create_task(self, **payload) -> dict:
+        return await self._request("POST", "bot/tasks/", json=payload)
+
     # --- groups ------------------------------------------------------------
     async def sync_group(self, chat_id: int, title: str, event: str) -> dict | None:
         return await self._request(

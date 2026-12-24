@@ -2,6 +2,8 @@ import { useState } from "react";
 import { ShieldCheck } from "lucide-react";
 
 import { useDelegationStore } from "./delegation.store";
+import { SECTION_ACCESS } from "../../shared/constants/permissions";
+import { employeeHasAny } from "../roles/roles.store";
 import { useAdministrationStore } from "../administration/stores/administration.store";
 
 import { OfficeDialog } from "../../shared/components/overlays/office-dialog";
@@ -35,7 +37,7 @@ export function DelegationDialog({
     (item) =>
       item.active &&
       Boolean(item.telegramId) &&
-      ["DEPUTY", "FINAL_SIGNER"].includes(item.role),
+      employeeHasAny(item, SECTION_ACCESS.approvals),
   );
 
   async function submit() {

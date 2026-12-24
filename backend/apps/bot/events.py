@@ -11,7 +11,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.core.permissions import Role
+from apps.core.permissions import Perm, users_with_permission
 from apps.organization.models import TelegramGroup
 
 from . import telegram_api as tg
@@ -63,8 +63,22 @@ def _short(text: str, limit: int = 700) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
-def final_signers():
-    return list(User.objects.filter(role=Role.FINAL_SIGNER, is_active=True))
+def _reviewers(task, permission: str) -> list[User]:
+    """Employees who hold ``permission`` and can see ``task``."""
+    from apps.tasks.services import can_view
+
+    return [user for user in users_with_permission(permission) if can_view(task, user)]
+
+
+def first_reviewers(task, permission: str) -> list[User]:
+    """The direction's deputy, or everyone able to review when no suitable deputy is assigned."""
+    reviewers = _reviewers(task, permission)
+    deputy = [user for user in reviewers if user.pk == task.direction.deputy_id]
+    return deputy or reviewers
+
+
+def final_reviewers(task, permission: str) -> list[User]:
+    return _reviewers(task, permission)
 
 
 def notify(users, *, kind: str, title: str, body: str = "", task=None, exclude=None) -> list[Notification]:
@@ -220,7 +234,7 @@ def on_accepted(task_id, actor_id=None):
 def on_submitted(task_id, actor_id=None):
     task = _task(task_id)
     notify(
-        [task.direction.deputy],
+        first_reviewers(task, Perm.FIRST_SIGN),
         kind=Notification.Kind.REPORT_SUBMITTED,
         title="Hisobot topshirildi — imzongiz kutilmoqda",
         body=f"Ijrochi: {task.executor.full_name}",
@@ -233,7 +247,7 @@ def on_signed(task_id, actor_id=None):
     task = _task(task_id)
     if task.status == "FINAL_REVIEW":
         notify(
-            final_signers(),
+            final_reviewers(task, Perm.FINAL_SIGN),
             kind=Notification.Kind.SIGN_REQUIRED,
             title="Yakuniy imzo kutilmoqda",
             task=task,
@@ -294,7 +308,11 @@ def on_extension_requested(task_id, actor_id=None, extension_id=None):
 
     task = _task(task_id)
     request = ExtensionRequest.objects.get(pk=extension_id)
-    recipients = [task.direction.deputy] if request.status == ExtensionStatus.DEPUTY_REVIEW else final_signers()
+    recipients = (
+        first_reviewers(task, Perm.REVIEW_EXTENSION)
+        if request.status == ExtensionStatus.DEPUTY_REVIEW
+        else final_reviewers(task, Perm.APPROVE_EXTENSION)
+    )
     notify(
         recipients,
         kind=Notification.Kind.EXTENSION_REQUESTED,
