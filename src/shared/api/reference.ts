@@ -59,7 +59,7 @@ export async function loadReference(canListUsers: boolean) {
     fetchAll<ApiMahalla>("/mahallas/"),
     fetchAll<ApiGroup>("/groups/"),
     canListUsers
-      ? fetchAll<ApiUser>("/users/", { role: "EXECUTOR", is_active: true })
+      ? fetchAll<ApiUser>("/users/", { can_execute: true, is_active: true })
       : Promise.resolve([]),
   ]);
 

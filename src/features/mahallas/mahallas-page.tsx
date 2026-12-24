@@ -1,4 +1,5 @@
 import { DistributionPanel } from "../../shared/components/data-display/distribution-panel";
+import { hasAnyPermission, hasPermission, PERMISSIONS, SECTION_ACCESS } from "../../shared/constants/permissions";
 import { AdminMahallasPage } from "./admin-mahallas-page";
 import { useAdministrationStore } from "../administration/stores/administration.store";
 import { useState } from "react";
@@ -62,7 +63,7 @@ const statusConfig = {
 export function MahallasPage() {
   const sessionUser = useSessionStore((state) => state.user);
 
-  if (sessionUser?.role === "ADMIN") {
+  if (sessionUser && hasPermission(sessionUser, PERMISSIONS.MANAGE_MAHALLAS)) {
     return <AdminMahallasPage />;
   }
 
@@ -81,7 +82,8 @@ function MahallasMonitoringPage() {
 
   if (!user) return null;
 
-  const admin = user.role === "ADMIN";
+  // Without access to tasks there is nothing to monitor: show the plain list.
+  const admin = !hasAnyPermission(user, SECTION_ACCESS.tasks);
 
   const visible = tasks.filter(
     (task) =>

@@ -123,7 +123,10 @@ Tizim har bir topshiriqning joriy holati, mas’ul shaxsi, ijro muddati, birikti
 - Foydalanuvchilarni boshqarish.
 - Xodimlarni qo‘shish va tahrirlash.
 - Foydalanuvchi faolligini boshqarish.
-- Rollarni belgilash.
+- Rollar va ruxsatlarni dinamik boshqarish, xodimga shaxsiy ruxsat berish.
+- Yo‘nalishlarni qo‘shish va boshqarish.
+- Topshiriq yaratish.
+- Tizim versiyasi va serverga yuklangan vaqtni ko‘rish.
 - Excel orqali xodimlarni ommaviy import qilish.
 - Telegram ro‘yxatdan o‘tish arizalarini ko‘rib chiqish.
 - Telegram guruhlarini boshqarish.
@@ -158,22 +161,32 @@ Platformada beshta asosiy foydalanuvchi roli mavjud.
 | Ijrochi           | `EXECUTOR`              | Topshiriqlarni bajarish va hisobot yuborish |
 | Administrator     | `ADMIN`                 | Foydalanuvchilar va tizimni boshqarish      |
 
-### Rollar bo‘yicha vakolatlar
+Bular standart rollar: ularning nomi va ruxsatlarini o‘zgartirish yoki yangi rol qo‘shish mumkin («Rollar va ruxsatlar» sahifasi).
+
+### Dinamik ruxsatlar
+
+- Xodimning ruxsatlari = rol ruxsatlari + shaxsan berilganlari − shaxsan olib qo‘yilganlari. Masalan, xodim Ijrochi bo‘lib qoladi, lekin unga topshiriq yaratish va barcha topshiriqlarni ko‘rish ham yoqiladi («Foydalanuvchilar» → xodimni tahrirlash → «Shaxsiy ruxsatlar»).
+- O‘zgarish web, API va Telegram botda darhol kuchga kiradi.
+- Hech kim o‘z roli va ruxsatlarini o‘zgartira olmaydi. Administrator rolidan xodimlar va rollarni boshqarish ruxsatini olib tashlab bo‘lmaydi.
+- Imzo va boshqaruv ruxsatlarini faqat «Rollar va ruxsatlarni boshqarish» ruxsati bor xodim bera oladi.
+- «Barcha topshiriqlarni ko‘rish» ruxsati yo‘q xodim faqat o‘z yo‘nalishida topshiriq yaratadi.
+
+### Rollar bo‘yicha standart vakolatlar
 
 | Imkoniyat                       | Hokim | Yakuniy imzochi | O‘rinbosar | Ijrochi | Admin |
 | ------------------------------- | :---: | :-------------: | :--------: | :-----: | :---: |
-| Umumiy monitoring               |  ✅   |       ✅        |     🔹     |   🔹    |   —   |
-| Topshiriq yaratish              |  ✅   |       ✅        |     🔹     |    —    |   —   |
-| Topshiriqlarni ko‘rish          |  ✅   |       ✅        |     🔹     |   🔹    |   —   |
+| Umumiy monitoring               |  ✅   |       ✅        |     🔹     |   🔹    |  ✅   |
+| Topshiriq yaratish              |  ✅   |       ✅        |     🔹     |    —    |  ✅   |
+| Topshiriqlarni ko‘rish          |  ✅   |       ✅        |     🔹     |   🔹    |  ✅   |
 | Hisobot yuborish                |   —   |       ✅        |     ✅     |   🔹    |   —   |
 | Hujjat yuklash                  |   —   |       ✅        |     ✅     |   🔹    |   —   |
 | Birinchi imzo                   |   —   |        —        |     ✅     |    —    |   —   |
 | Yakuniy imzo                    |   —   |       ✅        |     —      |    —    |   —   |
 | Topshiriqni qaytarish           |   —   |       ✅        |     ✅     |    —    |   —   |
-| Muddatni o‘zgartirish           |  ✅   |       ✅        |     —      |    —    |   —   |
+| Muddatni o‘zgartirish           |  ✅   |       ✅        |     —      |    —    |  ✅   |
 | Muddat uzaytirishni so‘rash     |   —   |        —        |     ✅     |   ✅    |   —   |
-| Topshiriqni bekor qilish        |  ✅   |       ✅        |     —      |    —    |   —   |
-| Izoh qoldirish                  |  ✅   |       ✅        |     ✅     |   🔹    |   —   |
+| Topshiriqni bekor qilish        |  ✅   |       ✅        |     —      |    —    |  ✅   |
+| Izoh qoldirish                  |  ✅   |       ✅        |     ✅     |   🔹    |  ✅   |
 | Foydalanuvchilarni boshqarish   |   —   |        —        |     —      |    —    |  ✅   |
 | Telegram guruhlarini boshqarish |   —   |        —        |     —      |    —    |  ✅   |
 | Harakatlar jurnali              |  ✅   |       ✅        |     🔹     |    —    |  ✅   |
@@ -185,9 +198,7 @@ Platformada beshta asosiy foydalanuvchi roli mavjud.
 - 🔹 — Faqat tegishli yo‘nalish yoki o‘ziga biriktirilgan ma’lumotlar doirasida.
 - — — Ruxsat mavjud emas.
 
-Frontendda sahifalar va boshqaruv elementlari foydalanuvchining roliga qarab ko‘rsatiladi.
-
-Haqiqiy tizimda barcha vakolatlar backend tomonidan ham tekshirilishi talab etiladi.
+Frontendda sahifalar va tugmalar foydalanuvchining ruxsatlariga qarab ko‘rsatiladi, backend esa har bir amalda ruxsatni qayta tekshiradi.
 
 ---
 
@@ -501,6 +512,14 @@ cp .env.example .env     # DJANGO_SECRET_KEY, ADMIN_PHONE va boshqa qiymatlarni 
 docker compose up -d --build
 ```
 
+Yangilashda kommit raqami ham «Tizim ma'lumotlari» sahifasida ko'rinishi uchun:
+
+```bash
+GIT_COMMIT=$(git rev-parse --short HEAD) docker compose up -d --build
+```
+
+Versiya raqami `backend/VERSION` va `package.json` da.
+
 Brauzerda: `http://localhost:8080` (port `HTTP_PORT` orqali o'zgartiriladi).
 
 | Servis | Vazifasi |
@@ -544,8 +563,11 @@ Boshqa manzildagi API uchun build vaqtida `VITE_API_URL` beriladi.
 | `/tg`            | Telegram Mini App      | Bot ichidagi mobil ilova             |
 | `/audit`         | Harakatlar jurnali     | Amallar tarixi                       |
 | `/settings`      | Sozlamalar             | Tizim parametrlari                   |
+| `/roles`         | Rollar va ruxsatlar    | Rollar va ularning ruxsatlari        |
+| `/directions`    | Yo‘nalishlar           | Yo‘nalishlar va ularning rahbarlari  |
+| `/system`        | Tizim ma’lumotlari     | Versiya, yuklangan vaqt, server      |
 
-Sahifalarga kirish `ProtectedRoute` va `RoleGuard` komponentlari orqali boshqariladi.
+Sahifalarga kirish `ProtectedRoute` va `PermissionGuard` komponentlari orqali boshqariladi.
 
 ---
 

@@ -6,9 +6,16 @@ from django.utils import timezone
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
-from apps.core.permissions import Role, permissions_for
+from apps.core.permissions import (
+    PERMISSION_CHOICES,
+    Perm,
+    combine,
+    effective_permissions,
+    role_permission_map,
+)
 
-from .models import Delegation, RegistrationRequest, User
+from .access import clean_permissions
+from .models import AccessRole, Delegation, RegistrationRequest, User
 from .phone import normalize_phone
 
 
@@ -30,7 +37,61 @@ class PhoneField(serializers.CharField):
             raise serializers.ValidationError(exc.messages) from exc
 
 
+class PermissionListField(serializers.ListField):
+    """List of permission codes from the catalogue."""
+
+    child = serializers.ChoiceField(choices=PERMISSION_CHOICES)
+
+    def to_internal_value(self, data):
+        return clean_permissions(super().to_internal_value(data))
+
+
+class AccessRoleSerializer(serializers.ModelSerializer):
+    permissions = PermissionListField()
+    users_count = serializers.SerializerMethodField(help_text="Shu roldagi xodimlar soni")
+
+    class Meta:
+        model = AccessRole
+        fields = [
+            "id",
+            "code",
+            "name",
+            "description",
+            "permissions",
+            "is_system",
+            "users_count",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = ["id", "code", "is_system", "created_at", "updated_at"]
+
+    def get_users_count(self, obj) -> int:
+        return User.objects.filter(role=obj.code).count()
+
+    def validate_name(self, value):
+        if AccessRole.objects.filter(name__iexact=value).exclude(pk=getattr(self.instance, "pk", None)).exists():
+            raise serializers.ValidationError("Bunday nomli rol mavjud.")
+        return value
+
+
+class PermissionInfoSerializer(serializers.Serializer):
+    code = serializers.CharField()
+    label = serializers.CharField()
+    description = serializers.CharField()
+    sensitive = serializers.BooleanField()
+    locked_for = serializers.ListField(child=serializers.CharField(), help_text="Olib bo'lmaydigan rollar")
+
+
+class PermissionGroupSerializer(serializers.Serializer):
+    group = serializers.CharField()
+    permissions = PermissionInfoSerializer(many=True)
+
+
 class UserSerializer(serializers.ModelSerializer):
+    role_name = serializers.SerializerMethodField()
+    extra_permissions = PermissionListField(required=False, help_text="Rolidan tashqari berilgan ruxsatlar")
+    denied_permissions = PermissionListField(required=False, help_text="Rolida bor, lekin olib qo'yilgan ruxsatlar")
+    can_execute = serializers.SerializerMethodField(help_text="Topshiriq berish mumkin (ACCEPT_TASK)")
     direction_name = serializers.CharField(source="direction.name", read_only=True, default=None)
     mahalla_name = serializers.CharField(source="mahalla.name", read_only=True, default=None)
     active = serializers.BooleanField(source="is_active", required=False)
@@ -48,6 +109,10 @@ class UserSerializer(serializers.ModelSerializer):
             "username",
             "full_name",
             "role",
+            "role_name",
+            "extra_permissions",
+            "denied_permissions",
+            "can_execute",
             "position",
             "direction",
             "direction_name",
@@ -62,11 +127,38 @@ class UserSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["id", "last_login", "date_joined"]
 
+    def _roles(self) -> dict[str, AccessRole]:
+        # One query per response, however many employees are listed.
+        if not hasattr(self.root, "_access_roles"):
+            self.root._access_roles = {role.code: role for role in AccessRole.objects.all()}
+        return self.root._access_roles
+
+    def get_role_name(self, obj) -> str:
+        role = self._roles().get(obj.role)
+        return role.name if role else obj.role
+
+    def get_can_execute(self, obj) -> bool:
+        role = self._roles().get(obj.role)
+        return Perm.ACCEPT_TASK in combine(
+            role.permissions if role else (), obj.extra_permissions, obj.denied_permissions
+        )
+
+    def validate_role(self, value):
+        if not AccessRole.objects.filter(code=value).exists():
+            raise serializers.ValidationError("Bunday rol mavjud emas.")
+        return value
+
     def validate(self, attrs):
-        role = attrs.get("role", getattr(self.instance, "role", None))
-        direction = attrs.get("direction", getattr(self.instance, "direction", None))
-        if role == Role.DEPUTY and direction is None:
-            raise serializers.ValidationError({"direction": "O'rinbosar uchun yo'nalish majburiy."})
+        def current(field, default=None):
+            return attrs.get(field, getattr(self.instance, field, default))
+
+        extra, denied = current("extra_permissions") or [], current("denied_permissions") or []
+        if set(extra) & set(denied):
+            raise serializers.ValidationError("Bitta ruxsatni bir vaqtda ham berib, ham olib bo'lmaydi.")
+        role = current("role") or User._meta.get_field("role").default
+        granted = combine(role_permission_map().get(role, ()), extra, denied)
+        if Perm.VIEW_DIRECTION_TASKS in granted and Perm.VIEW_ALL_TASKS not in granted and current("direction") is None:
+            raise serializers.ValidationError({"direction": "Bu rol uchun yo'nalish majburiy."})
         phone = attrs.get("phone")
         if phone and User.objects.filter(phone=phone).exclude(pk=getattr(self.instance, "pk", None)).exists():
             raise serializers.ValidationError({"phone": "Bu telefon raqami boshqa xodimga biriktirilgan."})
@@ -138,7 +230,7 @@ class MeSerializer(UserSerializer):
         fields = UserSerializer.Meta.fields + ["permissions", "acting_for"]
 
     def get_permissions(self, obj) -> list[str]:
-        return permissions_for(obj.role)
+        return sorted(effective_permissions(obj))
 
     def get_acting_for(self, obj) -> list[dict]:
         delegations = Delegation.active().filter(substitute=obj).select_related("owner")

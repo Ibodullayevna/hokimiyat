@@ -1,7 +1,8 @@
 import { create } from "zustand";
 
 import { api, fetchAll, toApiError } from "../../shared/api/client";
-import { useSessionStore } from "../auth/session.store";
+import { requirePermission } from "../auth/access";
+import { PERMISSIONS } from "../../shared/constants/permissions";
 import { useAdministrationStore } from "../administration/stores/administration.store";
 
 export interface TelegramRequest {
@@ -42,15 +43,9 @@ interface RegistrationStore {
   reject: (requestId: string) => Promise<void>;
 }
 
-function requireAdmin() {
-  if (useSessionStore.getState().user?.role !== "ADMIN") {
-    throw new Error("Faqat administrator uchun.");
-  }
-}
-
 export const useRegistrationStore = create<RegistrationStore>((set) => {
   async function post(path: string, body: unknown = {}) {
-    requireAdmin();
+    requirePermission(PERMISSIONS.MANAGE_USERS);
     try {
       const { data } = await api.post<ApiRegistration>(path, body);
       const saved = mapRequest(data);

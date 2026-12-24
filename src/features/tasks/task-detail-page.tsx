@@ -17,7 +17,7 @@ import {
 
 } from "lucide-react";
 import { useSessionStore } from "../auth/session.store";
-import { useTaskStore, canViewTask, currentSignatures } from "./task.store";
+import { useTaskStore, canSignTask, canViewTask, currentSignatures } from "./task.store";
 import { getCurrentDelay } from "./task.metrics";
 import { directions } from "../../shared/api/reference";
 import { executors, formatDate, requirementLabels } from "./task.constants";
@@ -73,9 +73,8 @@ export function TaskDetailPage() {
   const delay = getCurrentDelay(task);
   const signatures = currentSignatures(task);
 
-  const canSign =
-    (user.role === "DEPUTY" && task.status === "DEPUTY_REVIEW") ||
-    (user.role === "FINAL_SIGNER" && task.status === "FINAL_REVIEW");
+  const canSign = canSignTask(task, user);
+  const isExecutor = task.executorId === user.id;
 
   const steps = [
     { status: "NEW", label: "Yangi" },
@@ -388,7 +387,7 @@ export function TaskDetailPage() {
                 </p>
               </div>
 
-              {hasPermission(user.role, PERMISSIONS.SUBMIT_REPORT) &&
+              {hasPermission(user, PERMISSIONS.SUBMIT_REPORT) &&
                 !["NEW", "COMPLETED", "CANCELLED"].includes(task.status) && (
                   <button
                     type="button"
@@ -415,7 +414,7 @@ export function TaskDetailPage() {
                 />
               )}
 
-              {hasPermission(user.role, PERMISSIONS.SUBMIT_REPORT) &&
+              {hasPermission(user, PERMISSIONS.SUBMIT_REPORT) &&
                 !["NEW", "CANCELLED"].includes(task.status) &&
                 task.requirement !== "LIVE_PHOTO" && (
                   <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm font-medium text-primary hover:bg-blue-50">
@@ -513,7 +512,7 @@ export function TaskDetailPage() {
               </div>
             )}
 
-            {user.role === "EXECUTOR" &&
+            {isExecutor && hasPermission(user, PERMISSIONS.SUBMIT_REPORT) &&
               task.requirement === "TEXT_ONLY" &&
               ["IN_PROGRESS", "RETURNED"].includes(task.status) && (
                 <div className="border-t p-5">
@@ -561,7 +560,7 @@ export function TaskDetailPage() {
               )}
             </div>
 
-            {hasPermission(user.role, PERMISSIONS.COMMENT) && (
+            {hasPermission(user, PERMISSIONS.COMMENT) && (
               <form
                 className="mt-5 space-y-3"
                 onSubmit={async (event) => {
@@ -605,7 +604,7 @@ export function TaskDetailPage() {
             </h2>
 
             <div className="mt-4 space-y-3">
-              {user.role === "EXECUTOR" && task.status === "NEW" && (
+              {isExecutor && hasPermission(user, PERMISSIONS.ACCEPT_TASK) && task.status === "NEW" && (
                 <button
                   onClick={() => openAction("accept")}
                   className="min-h-12 w-full rounded-lg bg-primary font-medium text-white"
@@ -614,7 +613,7 @@ export function TaskDetailPage() {
                 </button>
               )}
 
-              {user.role === "EXECUTOR" &&
+              {isExecutor && hasPermission(user, PERMISSIONS.SUBMIT_REPORT) &&
                 ["IN_PROGRESS", "RETURNED"].includes(task.status) && (
                   <button
                     onClick={() => openAction("submit")}
@@ -634,17 +633,17 @@ export function TaskDetailPage() {
                     Imzolash
                   </button>
 
-                  <button
+                  {hasPermission(user, PERMISSIONS.RETURN_TASK) && <button
                     onClick={() => openAction("return")}
                     className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg border border-amber-200 text-amber-700 hover:bg-amber-50"
                   >
                     <RotateCcw size={17} />
                     Qaytarish
-                  </button>
+                  </button>}
                 </>
               )}
 
-              {hasPermission(user.role, PERMISSIONS.CHANGE_DEADLINE) && (
+              {hasPermission(user, PERMISSIONS.CHANGE_DEADLINE) && (
                 <button
                   onClick={() => openAction("deadline")}
                   className="min-h-11 w-full rounded-lg border text-sm font-medium hover:bg-slate-50"
@@ -653,7 +652,7 @@ export function TaskDetailPage() {
                 </button>
               )}
 
-              {hasPermission(user.role, PERMISSIONS.CANCEL_TASK) &&
+              {hasPermission(user, PERMISSIONS.CANCEL_TASK) &&
                 task.status !== "CANCELLED" && (
                   <button
                     onClick={() => openAction("cancel")}

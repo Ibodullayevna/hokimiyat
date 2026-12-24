@@ -2,7 +2,7 @@
 
 import html
 import re
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from aiogram.types import (
     InlineKeyboardButton,
@@ -17,11 +17,21 @@ from .config import Config
 TASK_NUMBER_RE = re.compile(r"\bT-\d{5,}\b", re.IGNORECASE)
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
+BTN_NEW_TASK = "➕ Topshiriq yaratish"
 BTN_TASKS = "📋 Topshiriqlarim"
 BTN_NOTIFICATIONS = "🔔 Bildirishnomalar"
 BTN_PROFILE = "👤 Profil"
 BTN_HELP = "❓ Yordam"
 BTN_CONTACT = "📱 Telefon raqamni yuborish"
+
+MENU_BUTTONS = {BTN_NEW_TASK, BTN_TASKS, BTN_NOTIFICATIONS, BTN_PROFILE, BTN_HELP}
+
+# Uzbekistan has no daylight saving time.
+TASHKENT = timezone(timedelta(hours=5))
+TITLE_LIMIT = 200
+PAGE_SIZE = 8
+CB_CANCEL = "new:cancel"
+CB_CONFIRM = "new:confirm"
 
 STATUS_ICONS = {
     "NEW": "🆕",
@@ -84,9 +94,11 @@ def inline(*rows: list[InlineKeyboardButton | None]) -> InlineKeyboardMarkup | N
     return InlineKeyboardMarkup(inline_keyboard=cleaned) if cleaned else None
 
 
-def main_menu() -> ReplyKeyboardMarkup:
+def main_menu(user: dict) -> ReplyKeyboardMarkup:
+    create = [[KeyboardButton(text=BTN_NEW_TASK)]] if user.get("can_create_task") else []
     return ReplyKeyboardMarkup(
         keyboard=[
+            *create,
             [KeyboardButton(text=BTN_TASKS), KeyboardButton(text=BTN_NOTIFICATIONS)],
             [KeyboardButton(text=BTN_PROFILE), KeyboardButton(text=BTN_HELP)],
         ],
@@ -104,6 +116,90 @@ def contact_menu() -> ReplyKeyboardMarkup:
 
 
 # ---------------------------------------------------------------------------
+# Creating a task
+# ---------------------------------------------------------------------------
+def _cancel_row() -> list[InlineKeyboardButton]:
+    return [InlineKeyboardButton(text="✖️ Bekor qilish", callback_data=CB_CANCEL)]
+
+
+def cancel_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[_cancel_row()])
+
+
+def choices(kind: str, items: list[dict], page: int = 0, *, skip: bool = False) -> InlineKeyboardMarkup:
+    """One button per item (``kind:index``), split into pages."""
+    start = page * PAGE_SIZE
+    rows = [
+        [InlineKeyboardButton(text=item["name"][:60], callback_data=f"{kind}:{index}")]
+        for index, item in enumerate(items[start : start + PAGE_SIZE], start=start)
+    ]
+    arrows = []
+    if page > 0:
+        arrows.append(InlineKeyboardButton(text="⬅️", callback_data=f"page:{kind}:{page - 1}"))
+    if start + PAGE_SIZE < len(items):
+        arrows.append(InlineKeyboardButton(text="➡️", callback_data=f"page:{kind}:{page + 1}"))
+    if arrows:
+        rows.append(arrows)
+    if skip:
+        rows.append([InlineKeyboardButton(text="Guruhsiz", callback_data=f"{kind}:skip")])
+    return InlineKeyboardMarkup(inline_keyboard=[*rows, _cancel_row()])
+
+
+DUE_PROMPT = (
+    "⏰ Ijro <b>muddatini</b> tanlang yoki yozing.\n"
+    "Masalan: <code>25.01.2027 18:00</code> yoki <code>25.01.2027</code> (Toshkent vaqti)"
+)
+
+
+def due_keyboard() -> InlineKeyboardMarkup:
+    options = [("Ertaga 18:00", 1), ("3 kun", 3), ("1 hafta", 7), ("1 oy", 30)]
+    buttons = [InlineKeyboardButton(text=text, callback_data=f"due:{days}") for text, days in options]
+    return InlineKeyboardMarkup(inline_keyboard=[buttons[:2], buttons[2:], _cancel_row()])
+
+
+def quick_due(days: int, now: datetime | None = None) -> datetime:
+    day = (now or datetime.now(TASHKENT)).astimezone(TASHKENT) + timedelta(days=days)
+    return day.replace(hour=18, minute=0, second=0, microsecond=0)
+
+
+def parse_due(text: str) -> datetime | None:
+    """``25.01.2027 18:00`` or ``25.01.2027`` (end of the working day), Tashkent time."""
+    value = " ".join(text.split())
+    for pattern in ("%d.%m.%Y %H:%M", "%d.%m.%Y"):
+        try:
+            due = datetime.strptime(value, pattern)
+        except ValueError:
+            continue
+        if pattern == "%d.%m.%Y":
+            due = due.replace(hour=18)
+        return due.replace(tzinfo=TASHKENT)
+    return None
+
+
+def confirm_keyboard(label: str = "✅ Yaratish") -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[[InlineKeyboardButton(text=label, callback_data=CB_CONFIRM)], _cancel_row()]
+    )
+
+
+def new_task_summary(data: dict) -> str:
+    # Telegram messages are limited to 4096 characters; the full text still goes to the task.
+    description = data["description"]
+    if len(description) > 2000:
+        description = description[:2000].rstrip() + "…"
+    group = data.get("group")
+    return (
+        "<b>Tekshiring:</b>\n\n"
+        f"<b>{e(data['title'])}</b>\n{e(description)}\n\n"
+        f"📂 Yo'nalish: {e(data['direction']['name'])}\n"
+        f"👤 Ijrochi: {e(data['executor']['name'])}\n"
+        f"👥 Guruh: {e(group['name'] if group else 'guruhsiz')}\n"
+        f"📎 Talab: {e(data['requirement']['label'])}\n"
+        f"⏰ Muddat: {format_due(data['due_at'])}"
+    )
+
+
+# ---------------------------------------------------------------------------
 # Texts
 # ---------------------------------------------------------------------------
 WELCOME_UNLINKED = (
@@ -114,6 +210,7 @@ WELCOME_UNLINKED = (
 
 HELP_TEXT = (
     "<b>Bot imkoniyatlari</b>\n\n"
+    f"{BTN_NEW_TASK} — ruxsati bor xodimlar uchun: yo'nalish, ijrochi va muddatni tanlab topshiriq berish\n"
     f"{BTN_TASKS} — faol topshiriqlaringiz, har birini ilovada ochish\n"
     f"{BTN_NOTIFICATIONS} — o'qilmagan bildirishnomalar\n"
     f"{BTN_PROFILE} — profilingiz\n\n"

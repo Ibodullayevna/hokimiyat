@@ -1,7 +1,8 @@
 import { create } from "zustand";
 
 import { api, toApiError } from "../../shared/api/client";
-import { useSessionStore } from "../auth/session.store";
+import { requirePermission } from "../auth/access";
+import { PERMISSIONS } from "../../shared/constants/permissions";
 
 export interface PlatformSettings {
   workingDays: number[];
@@ -62,9 +63,7 @@ export const useSettingsStore = create<SettingsState>()((set) => ({
   },
 
   async save(settings) {
-    if (useSessionStore.getState().user?.role !== "ADMIN") {
-      throw new Error("Faqat administrator o'zgartira oladi.");
-    }
+    requirePermission(PERMISSIONS.MANAGE_SETTINGS);
     if (!settings.workingDays.length) {
       throw new Error("Kamida bitta ish kunini tanlang.");
     }

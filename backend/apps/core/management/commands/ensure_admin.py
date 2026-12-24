@@ -29,6 +29,7 @@ class Command(BaseCommand):
         else:
             created = False
         user.role = Role.ADMIN
+        user.denied_permissions = []
         user.set_access(active=True)
         user.is_staff = True
         user.save()

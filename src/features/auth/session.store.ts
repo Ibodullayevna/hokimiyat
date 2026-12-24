@@ -36,6 +36,8 @@ interface SessionState {
   verifyOtp: (phone: string, code: string) => Promise<void>;
   telegramLogin: (initData: string) => Promise<void>;
   reload: () => Promise<void>;
+  /** Re-read the profile, e.g. after the user's own role was edited. */
+  refreshUser: () => Promise<void>;
   signOut: () => void;
 }
 
@@ -138,6 +140,11 @@ export const useSessionStore = create<SessionState>((set, get) => {
       } catch (error) {
         set({ loadError: toApiError(error).message });
       }
+    },
+
+    async refreshUser() {
+      const { data } = await api.get<ApiUser>("/auth/me/");
+      if (get().user) set({ user: mapUser(data) });
     },
 
     signOut() {

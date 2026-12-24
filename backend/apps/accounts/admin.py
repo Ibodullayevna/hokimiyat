@@ -1,7 +1,8 @@
+from django import forms
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 
-from .models import Delegation, RegistrationRequest, User
+from .models import AccessRole, Delegation, RegistrationRequest, User
 
 
 @admin.register(User)
@@ -16,6 +17,11 @@ class UserAdmin(BaseUserAdmin):
     add_fieldsets = BaseUserAdmin.add_fieldsets + (
         ("Hokimiyat", {"fields": ("full_name", "role", "position", "direction", "mahalla")}),
     )
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        if db_field.name == "role":
+            return forms.ChoiceField(label="Rol", choices=list(AccessRole.objects.values_list("code", "name")))
+        return super().formfield_for_dbfield(db_field, request, **kwargs)
 
     def save_model(self, request, obj, form, change):
         if "is_active" in form.changed_data:

@@ -11,6 +11,7 @@ import {
   Info,
 } from "lucide-react";
 import { directions } from "../../shared/api/reference";
+import { hasPermission, PERMISSIONS } from "../../shared/constants/permissions";
 import { useSessionStore } from "../auth/session.store";
 import { useTaskStore } from "./task.store";
 import {
@@ -70,7 +71,7 @@ export function CreateTaskDialog({
   if (!user) return null;
 
   const availableDirections = directions.filter((item) =>
-    user.role !== "DEPUTY" || item.id === user.directionId,
+    hasPermission(user, PERMISSIONS.VIEW_ALL_TASKS) || item.id === user.directionId,
   );
 
   const selectedExecutor = executors.find(
@@ -256,18 +257,17 @@ export function CreateTaskDialog({
                       htmlFor="new-task-group"
                       className="mb-2 block text-sm font-medium"
                     >
-                      Telegram guruhi *
+                      Telegram guruhi
                     </label>
 
                     <OfficeSelect
                       id="new-task-group"
-                      required
                       disabled={!directionId}
                       value={groupId}
                       onChange={(event) => setGroupId(event.target.value)}
                       className={fieldClass}
                     >
-                      <option value="">Tanlang</option>
+                      <option value="">Guruhsiz</option>
 
                       {groups
                         .filter((group) =>

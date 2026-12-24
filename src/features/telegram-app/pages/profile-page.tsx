@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Bell, Building2, ChevronRight, MapPin, Phone, Send, UserRound } from "lucide-react";
 
-import { ROLE_LABELS } from "../../../shared/constants/permissions";
 import { ACTIVE_STATUSES, countTasks } from "../tg-api";
 import { useTgStore } from "../tg.store";
 import { webApp } from "../telegram";
@@ -48,7 +47,7 @@ export function TgProfilePage() {
           </span>
         )}
         <h1 className="text-lg font-semibold">{me.full_name}</h1>
-        <p className="tg-hint text-sm">{me.position || ROLE_LABELS[me.role]}</p>
+        <p className="tg-hint text-sm">{me.position || me.role_name}</p>
       </section>
 
       <section className="tg-card grid grid-cols-3 divide-x divide-(--tg-separator) py-3 text-center">
@@ -58,7 +57,7 @@ export function TgProfilePage() {
       </section>
 
       <section className="tg-card divide-y divide-(--tg-separator)">
-        <Row icon={<UserRound size={18} />} label="Rol" value={ROLE_LABELS[me.role]} />
+        <Row icon={<UserRound size={18} />} label="Rol" value={me.role_name} />
         {me.direction_name && <Row icon={<Building2 size={18} />} label="Yo'nalish" value={me.direction_name} />}
         {me.mahalla_name && <Row icon={<MapPin size={18} />} label="Mahalla" value={me.mahalla_name} />}
         {me.phone && <Row icon={<Phone size={18} />} label="Telefon" value={me.phone} />}

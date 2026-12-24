@@ -200,6 +200,8 @@ export function EmployeeImport({ onClose }: EmployeeImportProps) {
             mahallaId: mahalla?.id ?? "",
             telegramId: "",
             role: "EXECUTOR",
+            extraPermissions: [],
+            deniedPermissions: [],
             active: false,
             blocked: false,
           },

@@ -145,7 +145,7 @@ export function TasksPage() {
         title="Topshiriqlar reyestri"
         description="Topshiriqlar ijrosi, muddatlari va imzo holatlarini boshqarish."
         actions={
-          hasPermission(user.role, PERMISSIONS.CREATE_TASK) && (
+          hasPermission(user, PERMISSIONS.CREATE_TASK) && (
             <button
               type="button"
               onClick={() => setCreateOpen(true)}
@@ -210,7 +210,7 @@ export function TasksPage() {
               ))}
             </OfficeSelect>
 
-            {user.role !== "DEPUTY" && user.role !== "EXECUTOR" && (
+            {hasPermission(user, PERMISSIONS.VIEW_ALL_TASKS) && (
               <OfficeSelect
                 aria-label="Yo'nalish"
                 value={direction}

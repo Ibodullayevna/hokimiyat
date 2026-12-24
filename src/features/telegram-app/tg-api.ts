@@ -6,6 +6,7 @@ export interface TgMe {
   id: string;
   full_name: string;
   role: Role;
+  role_name: string;
   position: string;
   direction: number | null;
   direction_name: string | null;

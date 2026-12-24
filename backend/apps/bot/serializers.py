@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from apps.organization.models import TelegramGroup
-from apps.tasks.serializers import TaskDocumentSerializer
+from apps.tasks.serializers import TaskCreateSerializer, TaskDocumentSerializer
 
 from .models import Notification, TelegramGroupMember
 
@@ -97,5 +97,38 @@ class BotUserSerializer(serializers.Serializer):
     linked = serializers.BooleanField()
     full_name = serializers.CharField(allow_null=True)
     role = serializers.CharField(allow_null=True)
+    can_create_task = serializers.BooleanField()
     unread_notifications = serializers.IntegerField()
     tasks = BotTaskSerializer(many=True)
+
+
+class BotTaskCreateSerializer(TaskCreateSerializer):
+    telegram_id = serializers.CharField(max_length=64)
+
+
+class BotOptionExecutorSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    name = serializers.CharField(source="full_name")
+    position = serializers.CharField(allow_blank=True)
+
+
+class BotOptionGroupSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    name = serializers.CharField()
+
+
+class BotOptionDirectionSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    name = serializers.CharField()
+    executors = BotOptionExecutorSerializer(many=True)
+    groups = BotOptionGroupSerializer(many=True)
+
+
+class BotRequirementSerializer(serializers.Serializer):
+    value = serializers.CharField()
+    label = serializers.CharField()
+
+
+class BotTaskOptionsSerializer(serializers.Serializer):
+    directions = BotOptionDirectionSerializer(many=True)
+    requirements = BotRequirementSerializer(many=True)

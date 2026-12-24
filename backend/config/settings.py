@@ -174,7 +174,7 @@ SPECTACULAR_SETTINGS = {
         "filter": True,
     },
     "ENUM_NAME_OVERRIDES": {
-        "RoleEnum": "apps.core.permissions.Role",
+        "PermissionEnum": "apps.core.permissions.PERMISSION_CHOICES",
         "TaskStatusEnum": "apps.tasks.models.TaskStatus",
         "ExtensionStatusEnum": "apps.tasks.models.ExtensionStatus",
         "DocumentRequirementEnum": "apps.tasks.models.DocumentRequirement",

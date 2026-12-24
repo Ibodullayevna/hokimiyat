@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { api, fetchAll, toApiError } from "../../shared/api/client";
 import { mapTask, type ApiTask } from "../../shared/api/mappers";
 import { rememberExecutors } from "../../shared/api/reference";
+import { hasPermission, PERMISSIONS } from "../../shared/constants/permissions";
 import { getCameraCapture } from "../../shared/lib/camera-capture";
 import type {
   DocumentRequirement,
@@ -24,10 +25,20 @@ export interface CreateTaskInput {
 
 /** Client-side mirror of the server visibility rule (the server is authoritative). */
 export function canViewTask(task: Task, user: User) {
-  if (user.role === "ADMIN") return false;
-  if (user.role === "DEPUTY") return task.directionId === user.directionId;
-  if (user.role === "EXECUTOR") return task.executorId === user.id;
-  return true;
+  if (hasPermission(user, PERMISSIONS.VIEW_ALL_TASKS)) return true;
+  if (task.executorId === user.id || task.creatorId === user.id) return true;
+  return (
+    hasPermission(user, PERMISSIONS.VIEW_DIRECTION_TASKS) &&
+    Boolean(user.directionId) &&
+    task.directionId === user.directionId
+  );
+}
+
+/** Is the task waiting for a signature this user may give? */
+export function canSignTask(task: Task, user: User) {
+  if (!canViewTask(task, user)) return false;
+  if (task.status === "DEPUTY_REVIEW") return hasPermission(user, PERMISSIONS.FIRST_SIGN);
+  return task.status === "FINAL_REVIEW" && hasPermission(user, PERMISSIONS.FINAL_SIGN);
 }
 
 export function currentDocuments(task: Task): TaskDocument[] {

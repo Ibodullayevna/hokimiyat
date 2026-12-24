@@ -2,6 +2,7 @@ import uuid
 
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.utils import timezone
 
 
 class TimeStampedModel(models.Model):
@@ -47,3 +48,20 @@ class PlatformSettings(models.Model):
     def load(cls) -> "PlatformSettings":
         obj, _ = cls.objects.get_or_create(pk=1)
         return obj
+
+
+class Deployment(models.Model):
+    """One row per version uploaded to the server (written by ``record_deployment`` at start-up)."""
+
+    version = models.CharField(max_length=32)
+    commit = models.CharField(max_length=64, blank=True)
+    built_at = models.DateTimeField(null=True, blank=True)
+    deployed_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-deployed_at"]
+        verbose_name = "Serverga yuklash"
+        verbose_name_plural = "Serverga yuklashlar"
+
+    def __str__(self):
+        return f"{self.version} ({self.deployed_at:%Y-%m-%d %H:%M})"

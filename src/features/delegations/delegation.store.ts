@@ -2,7 +2,9 @@ import { create } from "zustand";
 
 import { api, fetchAll, toApiError } from "../../shared/api/client";
 import { dayToIso, isoToDay } from "../../shared/api/mappers";
-import { useSessionStore } from "../auth/session.store";
+import { requirePermission } from "../auth/access";
+import { PERMISSIONS, SECTION_ACCESS } from "../../shared/constants/permissions";
+import { employeeHasAny } from "../roles/roles.store";
 import { useAdministrationStore } from "../administration/stores/administration.store";
 
 export interface Delegation {
@@ -56,12 +58,6 @@ interface DelegationState {
   revoke: (id: string) => Promise<void>;
 }
 
-function requireAdmin() {
-  if (useSessionStore.getState().user?.role !== "ADMIN") {
-    throw new Error("Ruxsat mavjud emas.");
-  }
-}
-
 export const useDelegationStore = create<DelegationState>((set) => ({
   items: [],
 
@@ -75,7 +71,7 @@ export const useDelegationStore = create<DelegationState>((set) => ({
   },
 
   async createDelegation(data) {
-    requireAdmin();
+    requirePermission(PERMISSIONS.MANAGE_DELEGATIONS);
 
     const employees = useAdministrationStore.getState().employees;
     const owner = employees.find((item) => item.id === data.ownerId);
@@ -85,8 +81,8 @@ export const useDelegationStore = create<DelegationState>((set) => ({
       throw new Error("Xodimlarni to'g'ri tanlang.");
     }
     if (
-      !["DEPUTY", "FINAL_SIGNER"].includes(owner.role) ||
-      !["DEPUTY", "FINAL_SIGNER"].includes(substitute.role)
+      !employeeHasAny(owner, SECTION_ACCESS.approvals) ||
+      !employeeHasAny(substitute, SECTION_ACCESS.approvals)
     ) {
       throw new Error("Imzolash vakolatiga ega xodimni tanlang.");
     }
@@ -112,7 +108,7 @@ export const useDelegationStore = create<DelegationState>((set) => ({
   },
 
   async revoke(id) {
-    requireAdmin();
+    requirePermission(PERMISSIONS.MANAGE_DELEGATIONS);
     try {
       const { data } = await api.post<ApiDelegation>(`/delegations/${id}/revoke/`);
       const saved = mapDelegation(data);

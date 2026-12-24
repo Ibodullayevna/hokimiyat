@@ -18,9 +18,10 @@ import {
   Legend,
 } from "recharts";
 import { Link } from "react-router-dom";
+import { hasAnyPermission, hasPermission, PERMISSIONS, SECTION_ACCESS } from "../../shared/constants/permissions";
 import { useSessionStore } from "../auth/session.store";
 import { directions } from "../../shared/api/reference";
-import { useTaskStore } from "../tasks/task.store";
+import { canViewTask, useTaskStore } from "../tasks/task.store";
 import { getCurrentDelay } from "../tasks/task.metrics";
 import { StatusBadge } from "../../shared/components/data-display/status-badge";
 
@@ -50,19 +51,13 @@ export function DashboardPage() {
 
   if (!user) return null;
 
-  if (user.role === "ADMIN") {
+  if (user.role === "ADMIN" || !hasAnyPermission(user, SECTION_ACCESS.tasks)) {
     return <AdminDashboard />;
   }
 
-  const tasks = allTasks.filter((task) => {
-    if (user.role === "DEPUTY") {
-      return task.directionId === user.directionId;
-    }
-    if (user.role === "EXECUTOR") {
-      return task.executorId === user.id;
-    }
-    return true;
-  });
+  const seesAll = hasPermission(user, PERMISSIONS.VIEW_ALL_TASKS);
+  const seesDirection = hasPermission(user, PERMISSIONS.VIEW_DIRECTION_TASKS);
+  const tasks = allTasks.filter((task) => canViewTask(task, user));
 
   const completed = tasks.filter((t) => t.status === "COMPLETED");
   const signing = tasks.filter((t) =>
@@ -122,7 +117,7 @@ export function DashboardPage() {
   ];
 
   const chartData = directions
-    .filter((d) => user.role !== "DEPUTY" || d.id === user.directionId)
+    .filter((d) => seesAll || !seesDirection || d.id === user.directionId)
     .map((d) => ({
       name: d.name,
       total: tasks.filter((t) => t.directionId === d.id).length,
@@ -140,7 +135,7 @@ export function DashboardPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">
-            {user.role === "EXECUTOR"
+            {!seesAll && !seesDirection
               ? "Mening topshiriqlarim"
               : "Ijro monitoringi"}
           </h1>
