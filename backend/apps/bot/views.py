@@ -14,6 +14,7 @@ from apps.accounts.models import User
 from apps.ai.models import AISettings
 from apps.core.exceptions import WorkflowError, WorkflowForbidden
 from apps.core.permissions import IsTelegramBot, Perm, users_with_permission
+from apps.monitoring import candidates
 from apps.organization.models import TelegramGroup
 from apps.tasks import review
 from apps.tasks import services as task_services
@@ -195,7 +196,7 @@ class GroupUploadView(BotView):
         known = messages.seen(data["chat_id"], data["message_id"])
         if known and known.document:
             return Response(_upload_result(known.task, known.document, request), status=status.HTTP_200_OK)
-        task = _find_task(data)
+        task = find_task(data)
         with transaction.atomic():
             document = task_services.upload_group_document(
                 task,
@@ -218,14 +219,25 @@ class GroupUploadView(BotView):
         return Response(_upload_result(task, document, request), status=status.HTTP_201_CREATED)
 
 
-def _find_task(data) -> Task:
+def find_task(data, sender: User | None = None) -> Task:
     """By the message replied to, or by the number in the text. The bot never guesses."""
+    sender = sender or User.objects.filter(telegram_id=data["sender_telegram_id"], is_active=True).first()
     if data.get("reply_to_message_id"):
         reply = {"chat_id": data["chat_id"], "message_id": data["reply_to_message_id"]}
         for model in (TaskGroupMessage, TelegramMessage):
             message = model.objects.select_related("task__group").filter(**reply).first()
             if message and message.task:
-                return message.task
+                return _own_part(message.task, sender)
+            if message and getattr(message, "batch", None):
+                # One post for all mahallas: the sender's own task is meant.
+                if sender is None:
+                    raise WorkflowError(
+                        "Telegram hisobingiz tizimga ulanmagan. Botga /start yozib, telefon raqamingizni yuboring.", 403
+                    )
+                task = candidates.task_in_batch(message.batch, sender, data["chat_id"])
+                if task is None:
+                    raise WorkflowError("Bu umumiy topshiriq bo'yicha sizga biriktirilgan ish topilmadi.", 404)
+                return task
     match = TASK_NUMBER_RE.search(data.get("task_number") or "")
     if match:
         task = (
@@ -234,8 +246,18 @@ def _find_task(data) -> Task:
             .first()
         )
         if task:
-            return task
+            return _own_part(task, sender)
     raise WorkflowError("Topshiriq topilmadi. Rasmni topshiriq xabariga javob (reply) qilib yuboring.", 404)
+
+
+def _own_part(task: Task, sender: User | None) -> Task:
+    """In a monitored group of many mahallas a head cannot add files to another mahalla's task."""
+    if sender is None or not task.group.monitoring or not candidates.belongs_to_other(task, sender):
+        return task
+    own = candidates.task_in_batch(task.batch, sender, task.group.telegram_id) if task.batch_id else None
+    if own is None:
+        raise WorkflowError(f"{task.number} boshqa mahallaning topshirig'i.", 403)
+    return own
 
 
 def _upload_result(task: Task, document, request) -> dict:
@@ -249,9 +271,13 @@ def _upload_result(task: Task, document, request) -> dict:
     }
 
 
-def _group_task(chat_id: str, task_id) -> Task:
+def _group_task(chat_id: str, task_id, telegram_id: str) -> Task:
     """A task of this very group: a button pressed in one chat cannot touch another group's task."""
-    return get_object_or_404(Task.objects.select_related("group"), pk=task_id, group__telegram_id=chat_id)
+    task = get_object_or_404(Task.objects.select_related("group"), pk=task_id, group__telegram_id=chat_id)
+    sender = User.objects.filter(telegram_id=telegram_id, is_active=True).first()
+    if sender and task.group.monitoring and candidates.belongs_to_other(task, sender):
+        raise WorkflowForbidden(f"{task.number} boshqa mahallaning topshirig'i.")
+    return task
 
 
 def _open_group_tasks(chat_id: str):
@@ -275,7 +301,7 @@ class GroupTextView(BotView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         if not messages.seen(data["chat_id"], data["message_id"]):
-            task = _find_task(data)
+            task = find_task(data)
             with transaction.atomic():
                 task_services.add_group_text(
                     task, data["text"], chat_id=data["chat_id"], sender_telegram_id=data["sender_telegram_id"]
@@ -324,7 +350,7 @@ class GroupLinkView(BotView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        task = _group_task(data["chat_id"], data["task"])
+        task = _group_task(data["chat_id"], data["task"], data["telegram_id"])
         source = get_object_or_404(TelegramMessage, chat_id=data["chat_id"], message_id=data["message_id"])
         if source.telegram_user_id != data["telegram_id"]:
             raise WorkflowForbidden("Topshiriqni faylni yuborgan kishi tanlaydi.")
@@ -363,7 +389,7 @@ class GroupSubmitView(BotView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        task = _group_task(data["chat_id"], data["task"])
+        task = _group_task(data["chat_id"], data["task"], data["telegram_id"])
         user = User.objects.filter(telegram_id=data["telegram_id"], is_active=True).first()
         if user is None:
             # Someone without a profile may send the report only if they contributed to it.

@@ -19,7 +19,7 @@ from rest_framework.views import APIView
 
 SALT = "hokimiyat.files"
 MAX_AGE = 60 * 60  # seconds
-KINDS = {"doc", "doc-original", "inbox"}
+KINDS = {"doc", "doc-original", "inbox", "portfolio"}
 
 
 def signed_url(request, kind: str, pk) -> str:
@@ -39,6 +39,11 @@ def _resolve(kind: str, pk: str):
         return (document.original_file, f"original-{document.name}") if document else (None, None)
     if kind == "inbox":
         item = InboxDocument.objects.filter(pk=pk).first()
+        return (item.file, item.name) if item else (None, None)
+    if kind == "portfolio":
+        from apps.monitoring.models import Portfolio
+
+        item = Portfolio.objects.select_related("task").filter(pk=pk).exclude(file="").first()
         return (item.file, item.name) if item else (None, None)
     return None, None
 

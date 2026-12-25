@@ -19,6 +19,7 @@ ACTIVE_STATUSES = {"member", "administrator", "creator", "restricted"}
 MAX_DOWNLOAD = 20 * 1024 * 1024  # Bot API getFile limit
 
 ALBUM_WAIT = 3.0  # seconds to collect the files of one album before answering
+LINK_PROMPT_EVERY = 6 * 60 * 60  # seconds between two "link your account" answers to one person
 MIN_REPORT_TEXT = 10  # shorter replies ("Xo'p") are not a report
 
 router = Router(name="group")
@@ -28,6 +29,7 @@ router.callback_query.filter(F.message.chat.type.in_(GROUP_TYPES))
 _seen_members: dict[tuple[int, int], float] = {}
 _album_numbers: dict[str, str] = {}
 _album_files: dict[tuple[int, str], int] = {}
+_link_prompts: dict[tuple[int, int], float] = {}
 
 
 async def track_member(message: Message, api: BackendApi, config: Config) -> None:
@@ -133,6 +135,21 @@ async def chat_id(message: Message, api: BackendApi, config: Config):
     await message.reply(f"Guruh ID: <code>{message.chat.id}</code>")
 
 
+@router.message(Command("reyting"))
+async def rating(message: Message, api: BackendApi, config: Config):
+    await track_member(message, api, config)
+    try:
+        result = await api.rating(message.chat.id, message.from_user.id)
+    except ApiError as exc:
+        await message.reply(f"⚠️ {ui.e(exc.message)}")
+        return
+    if not result["monitored"]:
+        await message.reply("Bu guruhda monitoring yoqilmagan.")
+        return
+    for text in result["messages"] or ["Hozir reyting uchun topshiriq yo'q."]:
+        await message.answer(text)
+
+
 # ---------------------------------------------------------------------------
 # Photos and documents
 # ---------------------------------------------------------------------------
@@ -151,6 +168,13 @@ async def media(message: Message, bot: Bot, api: BackendApi, config: Config):
 
     reply = message.reply_to_message
     reply_to_bot = bool(reply and reply.from_user and reply.from_user.id == bot.id)
+    mode = await _route(message, api, reply_to_bot or bool(task_number))
+    if mode == "link":
+        await _ask_to_link(message, bot)
+        return
+    if mode == "intake":
+        await _send_to_monitoring(message, bot, api, reply.message_id if reply_to_bot else None, task_number)
+        return
     if not reply_to_bot and not task_number:
         await _ask_task(message, bot, api)
         return
@@ -181,6 +205,65 @@ async def media(message: Message, bot: Bot, api: BackendApi, config: Config):
     await message.reply(
         ui.attached_text(result["task_number"], files, needs_submit, result.get("auto_submit_minutes", 0)),
         reply_markup=ui.submit_keyboard(result["task_id"]) if needs_submit else None,
+    )
+
+
+async def _route(message: Message, api: BackendApi, has_hint: bool) -> str:
+    try:
+        return (await api.route(message.chat.id, message.from_user.id, has_hint)).get("mode", "legacy")
+    except ApiError as exc:
+        # An older or unreachable backend: work as before, that way reports its own errors.
+        logger.info("Yo'nalish aniqlanmadi (%s): %s", message.chat.id, exc.message)
+        return "legacy"
+
+
+async def _send_to_monitoring(
+    message: Message, bot: Bot, api: BackendApi, reply_to: int | None, task_number: str
+) -> None:
+    """The backend recognizes the mahalla and the task in the background and answers in the group itself."""
+    upload = await _download(message, bot)
+    if upload is None:
+        return
+    filename, content, content_type = upload
+    try:
+        await api.intake(
+            chat_id=message.chat.id,
+            sender_id=message.from_user.id,
+            sender_name=ui.display_name(message.from_user),
+            filename=filename,
+            content=content,
+            content_type=content_type,
+            message=_message_data(message),
+            reply_to_message_id=reply_to,
+            task_number=task_number,
+        )
+    except ApiError as exc:
+        await message.reply(f"⚠️ {ui.e(exc.message)}")
+        return
+    await _react(message, "👀")
+
+
+async def _react(message: Message, emoji: str) -> None:
+    try:
+        await message.react([ReactionTypeEmoji(emoji=emoji)])
+    except Exception:  # noqa: BLE001 — reactions may be disabled in the group
+        pass
+
+
+async def _ask_to_link(message: Message, bot: Bot) -> None:
+    """The mahalla is known by the Telegram account, so the account has to be linked once."""
+    if message.from_user.is_bot:
+        return
+    key = (message.chat.id, message.from_user.id)
+    now = time.monotonic()
+    if key in _link_prompts and now - _link_prompts[key] < LINK_PROMPT_EVERY:
+        return
+    _link_prompts[key] = now
+    username = (await bot.me()).username
+    await message.reply(
+        "👤 Sizni tanimadim, shuning uchun fayl qabul qilinmadi. Tugmani bosib, botga telefon raqamingizni yuboring. "
+        "Bu bir marta qilinadi, keyin fayllarni shu yerga tashlayverasiz.",
+        reply_markup=ui.link_keyboard(username),
     )
 
 
@@ -264,10 +347,7 @@ async def _ask_task(message: Message, bot: Bot, api: BackendApi) -> None:
                 reply_markup=ui.choose_task_keyboard(message.message_id, tasks),
             )
         return
-    try:
-        await message.react([ReactionTypeEmoji(emoji="👌")])
-    except Exception:  # noqa: BLE001 — reactions may be disabled in the group
-        pass
+    await _react(message, "👌")
 
 
 # ---------------------------------------------------------------------------
@@ -289,6 +369,24 @@ async def link_file(callback: CallbackQuery, api: BackendApi):
         ui.attached_text(result["task_number"], result["files"], needs_submit),
         reply_markup=ui.submit_keyboard(result["task_id"]) if needs_submit else None,
     )
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith(ui.CB_MONITOR))
+async def confirm_task(callback: CallbackQuery, api: BackendApi):
+    """The sender tells the monitoring which task a file or a protocol belongs to."""
+    kind, _, rest = callback.data.removeprefix(ui.CB_MONITOR).partition(":")
+    intake, _, task = rest.partition(":")
+    if callback.message is None or not (intake.isdigit() and task.isdigit()):
+        await callback.answer("Xabar eskirgan.", show_alert=True)
+        return
+    try:
+        result = await api.confirm(callback.message.chat.id, callback.from_user.id, kind, int(intake), int(task))
+    except ApiError as exc:
+        await callback.answer(exc.message[:200], show_alert=True)
+        return
+    submit = result.get("submit_task")
+    await callback.message.edit_text(result["text"], reply_markup=ui.submit_keyboard(submit) if submit else None)
     await callback.answer()
 
 

@@ -126,6 +126,7 @@ class GroupClaimSerializer(serializers.Serializer):
     organization = serializers.PrimaryKeyRelatedField(
         queryset=Organization.objects.all(), required=False, allow_null=True
     )
+    monitoring = serializers.BooleanField(required=False)
 
 
 class ArchiveGroupSerializer(serializers.Serializer):
@@ -151,6 +152,7 @@ class TelegramGroupSerializer(serializers.ModelSerializer):
             "organization",
             "organization_name",
             "status",
+            "monitoring",
             "members_count",
             "created_at",
             "updated_at",

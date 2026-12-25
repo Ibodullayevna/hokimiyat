@@ -1,4 +1,4 @@
-"""Background worker: AI queue, automatic submission, Telegram retries, periodic reports."""
+"""Background worker: AI queue, group monitoring, automatic submission, Telegram retries, periodic reports."""
 
 import logging
 import signal
@@ -9,6 +9,7 @@ from django.db import close_old_connections
 
 from apps.ai import pipeline, reports
 from apps.bot import deliveries
+from apps.monitoring import jobs
 from apps.tasks.review import auto_submit_due
 
 logger = logging.getLogger("worker")
@@ -33,8 +34,10 @@ class Command(BaseCommand):
             self._safely(auto_submit_due)
             self._safely(deliveries.retry_due)
             busy = self._safely(pipeline.process_next)
+            busy = self._safely(jobs.process_next) or busy
             if time.monotonic() - last_slow > 300 or once:
                 self._safely(reports.build_scheduled)
+                self._safely(jobs.run_periodic)
                 last_slow = time.monotonic()
             if busy:
                 continue

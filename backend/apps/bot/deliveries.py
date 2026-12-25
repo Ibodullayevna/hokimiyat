@@ -17,14 +17,25 @@ logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 8
 STALE = timedelta(minutes=10)
 Status = TelegramDelivery.Status
+TASK_KEYS = ("task:", "result:", "batch:", "intake:", "protocol:")
 
 
-def queue(key: str, chat_id, payload: dict, *, task=None, document=None) -> TelegramDelivery | None:
+def queue(
+    key: str, chat_id, payload: dict, *, task=None, document=None, batch=None, portfolio=None
+) -> TelegramDelivery | None:
     """Send once. A second call with the same ``key`` does nothing."""
     if not tg.enabled():
         return None
     delivery, created = TelegramDelivery.objects.get_or_create(
-        key=key, defaults={"chat_id": str(chat_id), "payload": payload, "task": task, "document": document}
+        key=key,
+        defaults={
+            "chat_id": str(chat_id),
+            "payload": payload,
+            "task": task,
+            "document": document,
+            "batch": batch,
+            "portfolio": portfolio,
+        },
     )
     if created:
         tg.run_later(send, delivery.pk)
@@ -37,12 +48,13 @@ def send(pk) -> None:
     )
     if not claimed:
         return
-    item = TelegramDelivery.objects.select_related("document", "task").get(pk=pk)
+    item = TelegramDelivery.objects.select_related("document", "task", "batch", "portfolio__task").get(pk=pk)
     item.attempts += 1
     try:
-        if item.document_id:
-            with item.document.file.open("rb") as source:
-                result = tg.send_document(item.chat_id, item.document.name, source.read(), item.payload)
+        attachment = item.document or item.portfolio
+        if attachment:
+            with attachment.file.open("rb") as source:
+                result = tg.send_document(item.chat_id, attachment.name, source.read(), item.payload)
         else:
             result = tg.call("sendMessage", {"chat_id": item.chat_id, **item.payload})
     except tg.TelegramError as exc:
@@ -55,10 +67,10 @@ def send(pk) -> None:
     item.status, item.error = Status.SENT, ""
     item.message_id = result.get("message_id")
     item.save()
-    if item.message_id and item.task_id and item.key.startswith(("task:", "result:")):
+    if item.message_id and (item.task_id or item.batch_id) and item.key.startswith(TASK_KEYS):
         # Replies to these messages are attached to the task.
         TaskGroupMessage.objects.get_or_create(
-            chat_id=item.chat_id, message_id=item.message_id, defaults={"task": item.task}
+            chat_id=item.chat_id, message_id=item.message_id, defaults={"task": item.task, "batch": item.batch}
         )
 
 

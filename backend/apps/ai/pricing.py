@@ -41,7 +41,11 @@ def price_for(model: str) -> Price | None:
     override = settings.AI_PRICES.get(model)
     if override:
         return Price(_d(override["input"]), _d(override.get("cached", override["input"])), _d(override["output"]))
-    return PRICES.get(model)
+    if model in PRICES:
+        return PRICES[model]
+    if model and model == settings.ONPREM_AI_MODEL:
+        return Price(_d(0), _d(0), _d(0))  # own server
+    return None
 
 
 def cost_usd(model: str, *, input_tokens: int, cached_tokens: int, output_tokens: int) -> Decimal:

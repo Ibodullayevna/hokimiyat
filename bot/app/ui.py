@@ -27,6 +27,7 @@ BTN_CONTACT = "📱 Telefon raqamni yuborish"
 BTN_SUBMIT = "📤 Hisobotni yuborish"
 CB_SUBMIT = "rep:"
 CB_LINK = "lnk:"
+CB_MONITOR = "mon:"  # mon:<i|p>:<intake>:<task number>, buttons are made by the backend
 
 MENU_BUTTONS = {BTN_NEW_TASK, BTN_TASKS, BTN_NOTIFICATIONS, BTN_PROFILE, BTN_HELP}
 
@@ -298,3 +299,8 @@ def profile_text(user: dict) -> str:
         f"Faol topshiriqlar: {len(user.get('tasks') or [])}\n"
         f"O'qilmagan bildirishnomalar: {user.get('unread_notifications', 0)}"
     )
+
+
+def link_keyboard(username: str) -> InlineKeyboardMarkup:
+    button = InlineKeyboardButton(text="🔗 Hisobni ulash", url=f"https://t.me/{username}?start=link")
+    return InlineKeyboardMarkup(inline_keyboard=[[button]])

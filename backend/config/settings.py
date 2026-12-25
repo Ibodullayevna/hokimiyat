@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     "apps.audit",
     "apps.bot",
     "apps.ai",
+    "apps.monitoring",
 ]
 
 MIDDLEWARE = [
@@ -260,6 +261,15 @@ AI_REVIEW_MODEL = os.environ.get("AI_REVIEW_MODEL", "").strip()
 AI_FALLBACK_MODEL = os.environ.get("AI_FALLBACK_MODEL", "").strip()
 AI_REASONING_EFFORT = os.environ.get("AI_REASONING_EFFORT", "medium").strip()
 AI_TIMEOUT_SECONDS = int(os.environ.get("AI_TIMEOUT_SECONDS", "90"))
+# Own server with an OpenAI-compatible API (vLLM, Ollama): AI_PROVIDER=onprem
+ONPREM_AI_MODEL = os.environ.get("ONPREM_AI_MODEL", "").strip()
+ONPREM_AI_KEY = os.environ.get("ONPREM_AI_KEY", "").strip()
+# Scanned protocols: auto (the AI reads them, Tesseract when it may not) or local (always Tesseract)
+OCR_ENGINE = os.environ.get("OCR_ENGINE", "auto").strip().lower()
+OCR_LANGUAGES = os.environ.get("OCR_LANGUAGES", "uzb+uzb_cyrl+rus").strip()
+TESSERACT_CMD = os.environ.get("TESSERACT_CMD", "tesseract").strip()
+# Folder with DejaVuSans.ttf and DejaVuSans-Bold.ttf for the PDF portfolio
+PDF_FONT_DIR = os.environ.get("PDF_FONT_DIR", "/usr/share/fonts/truetype/dejavu")
 # {"model": {"input": 0.1, "cached": 0.01, "output": 0.5}} in USD per 1M tokens
 AI_PRICES = json.loads(os.environ.get("AI_PRICES") or "{}")
 

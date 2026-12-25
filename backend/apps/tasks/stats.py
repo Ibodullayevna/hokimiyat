@@ -246,7 +246,7 @@ def report_facts(tasks: QuerySet[Task], start: date, end: date) -> dict:
 
 def ai_usage() -> dict:
     """Tokens and cost of the current month."""
-    from apps.ai.models import AIAnalysis, month_cost
+    from apps.ai.models import AIAnalysis, AICall, month_cost
 
     start = timezone.localtime().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     rows = AIAnalysis.objects.filter(created_at__gte=start).exclude(provider="local")
@@ -257,14 +257,22 @@ def ai_usage() -> dict:
         input_tokens=Sum("input_tokens", default=0),
         output_tokens=Sum("output_tokens", default=0),
     )
-    by_model = (
-        rows.order_by()
-        .values("model")
-        .annotate(
-            checks=Count("id"),
-            cost=Sum("cost_usd"),
-            input_tokens=Sum("input_tokens"),
-            output_tokens=Sum("output_tokens"),
-        )
-    )
-    return {**totals_, "cost_usd": month_cost(), "by_model": list(by_model)}
+    by_model: dict[str, dict] = {}
+    # Report checks plus sorting of group photos and reading of protocols.
+    for source in (rows, AICall.objects.filter(created_at__gte=start)):
+        for row in (
+            source.order_by()
+            .values("model")
+            .annotate(
+                checks=Count("id"),
+                cost=Sum("cost_usd"),
+                input_tokens=Sum("input_tokens"),
+                output_tokens=Sum("output_tokens"),
+            )
+        ):
+            known = by_model.setdefault(
+                row["model"], {"model": row["model"], "checks": 0, "cost": 0, "input_tokens": 0, "output_tokens": 0}
+            )
+            for key in ("checks", "cost", "input_tokens", "output_tokens"):
+                known[key] += row[key]
+    return {**totals_, "cost_usd": month_cost(), "by_model": list(by_model.values())}
