@@ -20,6 +20,7 @@ from . import progress
 
 LIMIT = 3900  # Telegram allows 4096 characters
 MAX_ORDERS = 5
+MAX_NAMES = 60
 KEEP_FINISHED = timedelta(days=3)
 KEEP_OVERDUE = timedelta(days=30)
 SEND_WINDOW = timedelta(hours=3)
@@ -108,11 +109,16 @@ def group_tasks(group: TelegramGroup) -> QuerySet[Task]:
 def _section(title: str, rating: Rating) -> list[str]:
     lines = [f"<b>{_e(title)}</b>"]
     for row in rating.rows:
-        mark = MEDALS.get(row.place, f"{row.place}.") if row.percent else "▫️"
-        lines.append(f"{mark} {_e(row.name)}: <b>{row.percent}%</b>")
+        if row.percent:
+            mark = MEDALS.get(row.place, f"{row.place}.")
+            lines.append(f"{mark} {_e(row.name)}: <b>{row.percent}%</b>")
     if rating.first:
         lines.append(f"🏁 Birinchi bo'lib 100%: {_e(rating.first.name)}, {_fmt(rating.first.completed_at)}")
-    lines.append(f"Boshlamagan: {rating.not_started} ta. O'rtacha: {rating.average}%")
+    lines.append(f"O'rtacha: {rating.average}%. Boshlamagan: {rating.not_started} ta")
+    if rating.not_started:
+        # One line for all of them: 45 mahallas would otherwise fill several screens.
+        names = [_e(row.name) for row in rating.rows if not row.percent]
+        lines.append("▫️ " + ", ".join(names[:MAX_NAMES]) + (" va boshqalar" if len(names) > MAX_NAMES else ""))
     return lines
 
 

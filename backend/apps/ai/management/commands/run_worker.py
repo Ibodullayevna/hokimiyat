@@ -27,7 +27,7 @@ class Command(BaseCommand):
         signal.signal(signal.SIGTERM, self._stop)
         signal.signal(signal.SIGINT, self._stop)
         logger.info("Worker ishga tushdi.")
-        last_slow = 0.0
+        last_slow = float("-inf")  # run the timed jobs right after the start
         while self.running:
             if not once:
                 close_old_connections()
