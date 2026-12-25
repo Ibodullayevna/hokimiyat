@@ -26,6 +26,7 @@ interface ApiGroup {
   direction: string | null;
   mahalla: string | null;
   status: ManagedGroup["status"];
+  monitoring: boolean;
   created_at: string;
 }
 
@@ -60,6 +61,7 @@ const mapGroup = (item: ApiGroup): ManagedGroup => ({
   directionId: item.direction ?? "",
   mahallaId: item.mahalla ?? "",
   status: item.status,
+  monitoring: item.monitoring,
   createdAt: item.created_at,
 });
 
@@ -209,6 +211,7 @@ export const useAdministrationStore = create<AdministrationState>((set, get) => 
         direction: blank(item.directionId),
         mahalla: blank(item.mahallaId),
         status: item.status,
+        monitoring: item.monitoring,
       };
 
       try {

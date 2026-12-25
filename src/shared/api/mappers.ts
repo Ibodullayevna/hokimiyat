@@ -173,6 +173,10 @@ export interface ApiTask {
   batch: string | null;
   review_mode: ReviewMode;
   is_confidential: boolean;
+  requires_protocol: boolean;
+  target_qty: string | null;
+  unit: string;
+  progress_percent: number;
   criteria?: TaskCriterion[];
   submissions?: Submission[];
   return_reason: string;
@@ -201,6 +205,9 @@ export function mapTask(task: ApiTask): Task {
     batchId: opt(task.batch),
     reviewMode: task.review_mode,
     isConfidential: task.is_confidential,
+    requiresProtocol: task.requires_protocol,
+    targetQty: task.target_qty,
+    unit: task.unit,
     criteria: task.criteria ?? [],
     submissions: task.submissions ?? [],
     groupId: opt(task.group),

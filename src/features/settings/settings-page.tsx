@@ -430,6 +430,28 @@ export function SettingsPage() {
                   }
                 />
 
+                <OfficeSwitch
+                  label="Guruhga kunlik reyting"
+                  description="AI-monitoring yoqilgan guruhlarga mahallalar ijro reytingi."
+                  checked={draft.groupRating}
+                  onChange={(value) =>
+                    setDraft({ ...draft, groupRating: value })
+                  }
+                />
+
+                <OfficeInput
+                  label="Reyting yuborish vaqti"
+                  type="time"
+                  disabled={!draft.groupRating}
+                  value={draft.ratingTime}
+                  onChange={(event) =>
+                    setDraft({
+                      ...draft,
+                      ratingTime: event.target.value,
+                    })
+                  }
+                />
+
                 <p className="text-xs text-muted-foreground">
                   Xabar yuborish uchun Telegram bot integratsiyasi talab qilinadi.
                 </p>

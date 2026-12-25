@@ -40,6 +40,7 @@ export interface CabinetGroup {
   organization: string | null;
   organization_name: string | null;
   status: string;
+  monitoring: boolean;
   members_count: number;
 }
 

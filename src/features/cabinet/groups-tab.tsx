@@ -6,6 +6,7 @@ import { useAction, useApi, type Page } from "../../shared/api/use-api";
 import { OfficeBadge } from "../../shared/components/data-display/office-badge";
 import { EmptyState } from "../../shared/components/feedback/empty-state";
 import { OfficeInput } from "../../shared/components/forms/office-input";
+import { OfficeSwitch } from "../../shared/components/forms/office-switch";
 import { OfficeSelect } from "../../shared/components/forms/office-select";
 import { ErrorNote, Panel, primaryButton, selectClass } from "../../shared/components/layout/panel";
 import { OfficeDialog } from "../../shared/components/overlays/office-dialog";
@@ -62,6 +63,7 @@ export function GroupsTab({ groups, mahallas, organizations, onChanged }: Groups
                     {group.mahalla_name ?? group.organization_name ?? "Umumiy guruh"}, ID {group.telegram_id}
                   </p>
                 </div>
+                {group.monitoring && <OfficeBadge variant="info">AI-monitoring</OfficeBadge>}
                 {group.id === archiveGroup && <OfficeBadge variant="gold">Arxiv guruhi</OfficeBadge>}
                 <OfficeBadge dot variant={group.status === "ACTIVE" ? "success" : "neutral"}>
                   {group.status === "ACTIVE" ? "Faol" : "Bot ulanmagan"}
@@ -143,6 +145,7 @@ function GroupDialog({
   const [unit, setUnit] = useState(
     group?.mahalla ? `mahalla:${group.mahalla}` : group?.organization ? `organization:${group.organization}` : "",
   );
+  const [monitoring, setMonitoring] = useState(group?.monitoring ?? false);
   const { busy, error, setError, run } = useAction();
 
   async function save() {
@@ -151,6 +154,7 @@ function GroupDialog({
     const values = {
       mahalla: kind === "mahalla" ? id : null,
       organization: kind === "organization" ? id : null,
+      monitoring,
     };
     const saved = await run(() =>
       group ? api.patch(`/groups/${group.id}/`, values) : api.post("/groups/claim/", { telegram_id: telegramId, ...values }),
@@ -208,6 +212,12 @@ function GroupDialog({
             ))}
           </OfficeSelect>
         </div>
+        <OfficeSwitch
+          label="AI-monitoring"
+          description="Rais rasm va hujjatni shunchaki guruhga tashlaydi: mahalla va topshiriq o'zi aniqlanadi, har kuni reyting yuboriladi."
+          checked={monitoring}
+          onChange={setMonitoring}
+        />
         <ErrorNote text={error} />
       </div>
     </OfficeDialog>
