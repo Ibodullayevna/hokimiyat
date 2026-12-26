@@ -10,6 +10,7 @@ import {
   LoaderCircle,
 } from "lucide-react";
 
+import { hasPermission, PERMISSIONS } from "../../shared/constants/permissions";
 import { useSessionStore } from "../auth/session.store";
 import { useTaskStore } from "../tasks/task.store";
 import { directions } from "../../shared/api/reference";
@@ -207,7 +208,7 @@ export function UnclassifiedPage() {
             className="w-full sm:min-w-60 sm:flex-1"
           />
 
-          {user.role === "FINAL_SIGNER" && (
+          {hasPermission(user, PERMISSIONS.VIEW_ALL_TASKS) && (
             <OfficeSelect
               aria-label="Yo'nalish"
               value={direction}

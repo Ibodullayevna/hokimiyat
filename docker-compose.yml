@@ -21,12 +21,15 @@ services:
       retries: 20
 
   backend:
-    build: ./backend
+    build:
+      context: ./backend
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-}
     restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
-    environment:
+    environment: &backend-env
       DATABASE_URL: postgres://${POSTGRES_USER:-hokimiyat}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-hokimiyat}
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in .env}
       DJANGO_DEBUG: ${DJANGO_DEBUG:-false}
@@ -47,12 +50,41 @@ services:
       TELEGRAM_MINIAPP_SHORT_NAME: ${TELEGRAM_MINIAPP_SHORT_NAME:-}
       TELEGRAM_WEBAPP_URL: ${TELEGRAM_WEBAPP_URL:-}
       TELEGRAM_NOTIFICATIONS_ENABLED: ${TELEGRAM_NOTIFICATIONS_ENABLED:-true}
+      # AI report check, see docs/AI_TEKSHIRUV.md
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AI_PROVIDER: ${AI_PROVIDER:-openai}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_REVIEW_MODEL: ${AI_REVIEW_MODEL:-}
+      AI_FALLBACK_MODEL: ${AI_FALLBACK_MODEL:-}
+      AI_REASONING_EFFORT: ${AI_REASONING_EFFORT:-medium}
+      AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-90}
+      AI_PRICES: ${AI_PRICES:-}
       ADMIN_PHONE: ${ADMIN_PHONE:-}
       SEED_DEMO: ${SEED_DEMO:-false}
     volumes:
       - media:/app/media
     expose:
       - "8000"
+
+  # AI queue, automatic report sending, Telegram retries and scheduled reports.
+  worker:
+    build:
+      context: ./backend
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy # the backend applies the migrations
+    environment: *backend-env
+    entrypoint: ["python", "manage.py", "run_worker"]
+    command: []
+    healthcheck:
+      disable: true
+    volumes:
+      - media:/app/media
 
   frontend:
     build: .

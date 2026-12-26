@@ -14,6 +14,7 @@ class AuditCategory(models.TextChoices):
     DELEGATION = "DELEGATION", "Vakolat"
     SETTINGS = "SETTINGS", "Sozlamalar"
     AUTH = "AUTH", "Avtorizatsiya"
+    REVIEW = "REVIEW", "Tekshiruv"
 
 
 class AuditEntry(models.Model):

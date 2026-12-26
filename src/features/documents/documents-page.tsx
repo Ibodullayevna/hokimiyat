@@ -82,7 +82,7 @@ export function DocumentsPage() {
 
   const visibleTasks = tasks.filter((task) => canViewTask(task, user));
 
-  const canUpload = hasPermission(user.role, PERMISSIONS.SUBMIT_REPORT);
+  const canUpload = hasPermission(user, PERMISSIONS.SUBMIT_REPORT);
 
   const documents = visibleTasks.flatMap((task) => {
     const files =

@@ -22,16 +22,20 @@ import {
 import { useAdministrationStore } from "../../administration/stores/administration.store";
 import { useRegistrationStore } from "../../users/registration.store";
 import { useAuditStore } from "../../audit/audit.store";
-import { ROLE_LABELS, type Role } from "../../../shared/constants/permissions";
+import type { Role } from "../../../shared/constants/permissions";
+import { useRolesStore } from "../../roles/roles.store";
 import { cn } from "../../../shared/lib/utils";
 
-const roleStyles: { role: Role; color: string }[] = [
-  { role: "EXECUTOR", color: "#28796b" },
-  { role: "DEPUTY", color: "#c5a15d" },
-  { role: "FINAL_SIGNER", color: "#8975ae" },
-  { role: "MAYOR", color: "#5488ad" },
-  { role: "ADMIN", color: "#bc7770" },
-];
+const roleColors: Record<Role, string> = {
+  EXECUTOR: "#28796b",
+  DEPUTY: "#c5a15d",
+  FINAL_SIGNER: "#8975ae",
+  MAYOR: "#5488ad",
+  ADMIN: "#bc7770",
+};
+
+/** For roles created by administrators. */
+const customRoleColors = ["#6f9a5b", "#b7794f", "#4f7f9a", "#a5688f", "#7d7a55"];
 
 const shortcuts = [
   {
@@ -129,15 +133,18 @@ function AttentionItem({
 
 function EmployeeDistribution() {
   const employees = useAdministrationStore((state) => state.employees);
+  const roles = useRolesStore((state) => state.roles);
 
   const [selectedRole, setSelectedRole] = useState<Role | null>(null);
 
   const total = employees.length;
   const active = employees.filter((item) => item.active).length;
 
-  const distribution = roleStyles.map((item) => ({
-    ...item,
-    count: employees.filter((employee) => employee.role === item.role)
+  const distribution = roles.map((item, index) => ({
+    role: item.code,
+    label: item.name,
+    color: roleColors[item.code] ?? customRoleColors[index % customRoleColors.length],
+    count: employees.filter((employee) => employee.role === item.code)
       .length,
   }));
 
@@ -204,7 +211,7 @@ function EmployeeDistribution() {
             </span>
 
             <span className="mt-1 text-xs leading-4 text-muted-foreground">
-              {selected ? ROLE_LABELS[selected.role] : "Jami xodimlar"}
+              {selected ? selected.label : "Jami xodimlar"}
             </span>
           </span>
         </button>
@@ -233,7 +240,7 @@ function EmployeeDistribution() {
               />
 
               <span className="flex-1">
-                {ROLE_LABELS[item.role]}
+                {item.label}
               </span>
 
               <span className="font-semibold tabular-nums">

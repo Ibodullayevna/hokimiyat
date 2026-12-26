@@ -11,6 +11,10 @@ COPY requirements.txt .
 RUN pip install -r requirements.txt
 
 COPY . .
+# Version metadata for /api/v1/system/info/ (GIT_COMMIT is optional).
+ARG GIT_COMMIT=""
+ENV GIT_COMMIT=$GIT_COMMIT
+RUN date -u +%Y-%m-%dT%H:%M:%SZ > BUILD_TIME
 RUN DJANGO_SECRET_KEY=build-only DJANGO_DEBUG=true python manage.py collectstatic --noinput
 
 RUN useradd --create-home --uid 10001 app \

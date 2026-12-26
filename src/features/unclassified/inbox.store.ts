@@ -1,6 +1,7 @@
 import { create } from "zustand";
 
 import { api, fetchAll, toApiError } from "../../shared/api/client";
+import { hasPermission, PERMISSIONS } from "../../shared/constants/permissions";
 import type { Task, TaskDocument, User } from "../../shared/types/domain";
 import { canViewTask, useTaskStore } from "../tasks/task.store";
 
@@ -48,8 +49,8 @@ function mapInbox(item: ApiInboxDocument): InboxDocument {
 
 export function canReadInbox(item: InboxDocument, user: User) {
   return (
-    user.role === "FINAL_SIGNER" ||
-    (user.role === "DEPUTY" && user.directionId === item.directionId)
+    hasPermission(user, PERMISSIONS.CLASSIFY_DOCUMENTS) &&
+    (hasPermission(user, PERMISSIONS.VIEW_ALL_TASKS) || user.directionId === item.directionId)
   );
 }
 

@@ -4,12 +4,12 @@ import { Save } from "lucide-react";
 import { useAdministrationStore } from "../administration/stores/administration.store";
 import type { ManagedEmployee } from "../administration/types/administration.types";
 
-import {
-  ROLE_LABELS,
-  type Role,
-} from "../../shared/constants/permissions";
+import { hasPermission, PERMISSIONS } from "../../shared/constants/permissions";
+import { useSessionStore } from "../auth/session.store";
+import { PermissionPicker } from "../roles/permission-picker";
+import { employeePermissions, useRoleName, useRolesStore } from "../roles/roles.store";
 
-import { directions } from "../../shared/api/reference";
+import { directions, organizations } from "../../shared/api/reference";
 
 import { OfficeDialog } from "../../shared/components/overlays/office-dialog";
 import { OfficeInput } from "../../shared/components/forms/office-input";
@@ -41,15 +41,50 @@ export function EmployeeDialog({
       phone: "",
       position: "",
       role: "EXECUTOR",
+      extraPermissions: [],
+      deniedPermissions: [],
       telegramId: "",
       directionId: "",
       mahallaId: "",
+      organizationId: "",
       active: false,
       blocked: false,
     },
   );
 
   const [error, setError] = useState("");
+  const [showPermissions, setShowPermissions] = useState(
+    Boolean(employee && employee.extraPermissions.length + employee.deniedPermissions.length),
+  );
+
+  const user = useSessionStore((state) => state.user);
+  const { roles, catalogue } = useRolesStore();
+  const roleName = useRoleName();
+
+  const managesRoles = Boolean(user && hasPermission(user, PERMISSIONS.MANAGE_ROLES));
+  const isSelf = user?.id === draft.id;
+
+  const sensitive = new Set(
+    catalogue.flatMap((group) => group.permissions.filter((item) => item.sensitive).map((item) => item.code)),
+  );
+  // Roles with management or signing rights may only be assigned by a role manager.
+  const assignable = roles.filter(
+    (role) =>
+      role.code === draft.role || managesRoles || !role.permissions.some((code) => sensitive.has(code)),
+  );
+
+  const rolePermissions = roles.find((role) => role.code === draft.role)?.permissions ?? [];
+  const permissions = employeePermissions(draft, roles);
+  const needsDirection =
+    !permissions.includes(PERMISSIONS.VIEW_ALL_TASKS) &&
+    (permissions.includes(PERMISSIONS.VIEW_DIRECTION_TASKS) || permissions.includes(PERMISSIONS.ACCEPT_TASK));
+
+  function setPermissions(selected: string[]) {
+    update({
+      extraPermissions: selected.filter((code) => !rolePermissions.includes(code)),
+      deniedPermissions: rolePermissions.filter((code) => !selected.includes(code)),
+    });
+  }
 
   const update = (values: Partial<ManagedEmployee>) =>
     setDraft((current) => ({ ...current, ...values }));
@@ -65,7 +100,7 @@ export function EmployeeDialog({
       }
 
       if (
-        ["DEPUTY", "EXECUTOR"].includes(draft.role) &&
+        needsDirection &&
         !draft.directionId
       ) {
         throw new Error("Yo'nalishni tanlang.");
@@ -131,7 +166,7 @@ export function EmployeeDialog({
             </p>
 
             <p className="mt-1 text-sm text-muted-foreground">
-              {ROLE_LABELS[draft.role]}
+              {roleName(draft.role)}
             </p>
           </div>
         </div>
@@ -179,30 +214,28 @@ export function EmployeeDialog({
             <OfficeSelect
               id="employee-role"
               value={draft.role}
+              disabled={isSelf}
               onChange={(event) => {
-                const role = event.target.value as Role;
+                const role = event.target.value;
+                const next = roles.find((item) => item.code === role)?.permissions ?? [];
 
+                // Personal changes stay only where they still differ from the new role.
                 update({
                   role,
-                  directionId:
-                    ["EXECUTOR", "DEPUTY"].includes(role)
-                      ? draft.directionId
-                      : "",
-                  mahallaId:
-                    role === "EXECUTOR" ? draft.mahallaId : "",
+                  extraPermissions: draft.extraPermissions.filter((code) => !next.includes(code)),
+                  deniedPermissions: draft.deniedPermissions.filter((code) => next.includes(code)),
                 });
               }}
               className={selectStyle}
             >
-              {Object.entries(ROLE_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
+              {assignable.map((role) => (
+                <option key={role.code} value={role.code}>
+                  {role.name}
                 </option>
               ))}
             </OfficeSelect>
           </div>
 
-          {["EXECUTOR", "DEPUTY"].includes(draft.role) && (
             <div className="space-y-2">
               <label
                 htmlFor="employee-direction"
@@ -219,7 +252,7 @@ export function EmployeeDialog({
                 }
                 className={selectStyle}
               >
-                <option value="">Yo'nalishni tanlang</option>
+                <option value="">{needsDirection ? "Yo'nalishni tanlang" : "Biriktirilmagan"}</option>
 
                 {directions.map((item) => (
                   <option value={item.id} key={item.id}>
@@ -228,9 +261,7 @@ export function EmployeeDialog({
                 ))}
               </OfficeSelect>
             </div>
-          )}
 
-          {draft.role === "EXECUTOR" && (
             <div className="space-y-2">
               <label
                 htmlFor="employee-mahalla"
@@ -258,7 +289,32 @@ export function EmployeeDialog({
                   ))}
               </OfficeSelect>
             </div>
-          )}
+
+            <div className="space-y-2">
+              <label
+                htmlFor="employee-organization"
+                className="block text-sm font-medium"
+              >
+                Tashkilot
+              </label>
+
+              <OfficeSelect
+                id="employee-organization"
+                value={draft.organizationId}
+                onChange={(event) =>
+                  update({ organizationId: event.target.value })
+                }
+                className={selectStyle}
+              >
+                <option value="">Biriktirilmagan</option>
+
+                {organizations.map((item) => (
+                  <option value={item.id} key={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </OfficeSelect>
+            </div>
         </div>
 
         <div className="space-y-2">
@@ -290,6 +346,36 @@ export function EmployeeDialog({
             {ACCESS_HINTS[employeeAccess(draft)]}
           </p>
         </div>
+
+        {managesRoles && !isSelf && (
+          <section className="rounded-[18px] border p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <h3 className="text-sm font-semibold">Shaxsiy ruxsatlar</h3>
+                <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                  Roli o'zgarmagan holda shu xodimga qo'shimcha ruxsat bering yoki borini olib qo'ying.
+                  {draft.extraPermissions.length > 0 && ` Qo'shilgan: ${draft.extraPermissions.length}.`}
+                  {draft.deniedPermissions.length > 0 && ` Olib qo'yilgan: ${draft.deniedPermissions.length}.`}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                aria-expanded={showPermissions}
+                onClick={() => setShowPermissions((value) => !value)}
+                className="min-h-11 rounded-[14px] border px-4 text-sm font-medium text-primary hover:bg-accent"
+              >
+                {showPermissions ? "Yashirish" : "Sozlash"}
+              </button>
+            </div>
+
+            {showPermissions && (
+              <div className="mt-4">
+                <PermissionPicker value={permissions} base={rolePermissions} onChange={setPermissions} />
+              </div>
+            )}
+          </section>
+        )}
 
         {error && (
           <p

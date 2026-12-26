@@ -14,10 +14,11 @@ import {
   CheckCheck,
   Inbox,
 } from "lucide-react";
+import { hasPermission, PERMISSIONS } from "../../shared/constants/permissions";
 import { useSessionStore } from "../auth/session.store";
 import {
   useTaskStore,
-  canViewTask,
+  canSignTask,
   currentDocuments,
   currentSignatures,
 } from "../tasks/task.store";
@@ -74,14 +75,11 @@ export function ApprovalsPage() {
 
   if (!user) return null;
 
-  const isFinal = user.role === "FINAL_SIGNER";
+  const signsFinal = hasPermission(user, PERMISSIONS.FINAL_SIGN);
+  const signsFirst = hasPermission(user, PERMISSIONS.FIRST_SIGN);
 
   const queue = store.tasks
-    .filter(
-      (task) =>
-        canViewTask(task, user) &&
-        task.status === (isFinal ? "FINAL_REVIEW" : "DEPUTY_REVIEW"),
-    )
+    .filter((task) => canSignTask(task, user))
     .sort((a, b) => Date.parse(arrivalTime(a)) - Date.parse(arrivalTime(b)));
 
   const overdue = queue.filter((task) => Boolean(getCurrentDelay(task)));
@@ -95,6 +93,8 @@ export function ApprovalsPage() {
   });
 
   const task = filtered.find((item) => item.id === activeId) ?? filtered[0];
+
+  const isFinal = task?.status === "FINAL_REVIEW";
 
   const documents = task ? currentDocuments(task) : [];
 
@@ -174,7 +174,9 @@ export function ApprovalsPage() {
         </h1>
 
         <p className="mt-2 text-sm text-muted-foreground">
-          {isFinal
+          {signsFinal && signsFirst
+            ? "Hisobotlarni tekshirish, birinchi va yakuniy imzo qo'yish."
+            : signsFinal
             ? "Birinchi imzodan o'tgan topshiriqlarni yakuniy tasdiqlash."
             : "Yo'nalishingizga tegishli hisobotlarni tekshirish va imzolash."}
         </p>
@@ -269,7 +271,7 @@ export function ApprovalsPage() {
             </label>
           </header>
 
-          {isFinal && selectedTasks.length > 0 && (
+          {selectedTasks.length > 0 && (
             <div className="border-b bg-gold-soft p-4">
               <p className="text-xs font-semibold text-gold-foreground">
                 {selectedTasks.length} ta topshiriq tanlandi
@@ -311,7 +313,7 @@ export function ApprovalsPage() {
                       : "border-l-transparent hover:bg-muted"
                   }`}
                 >
-                  {isFinal && (
+                  {item.status === "FINAL_REVIEW" && (
                     <input
                       type="checkbox"
                       aria-label={`${item.number} ni tanlash`}
@@ -588,13 +590,13 @@ export function ApprovalsPage() {
 
             {/* Main actions */}
             <footer className="flex flex-wrap items-center justify-end gap-3 rounded-xl border bg-card p-4">
-              <button
+              {hasPermission(user, PERMISSIONS.RETURN_TASK) && <button
                 onClick={() => openAction("return")}
                 className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-[#dcc69f] px-5 text-sm font-medium text-gold-foreground hover:bg-gold-soft"
               >
                 <RotateCcw size={18} />
                 Qaytarish
-              </button>
+              </button>}
 
               <button
                 onClick={() => openAction("sign")}

@@ -22,7 +22,7 @@ import { getCurrentDelay } from "./task.metrics";
 import { directions } from "../../shared/api/reference";
 import { executors, mahallas, formatDate } from "./task.constants";
 import { hasPermission, PERMISSIONS } from "../../shared/constants/permissions";
-import { TASK_STATUS_LABELS, type TaskStatus } from "../../shared/types/domain";
+import { EXECUTION_STATUSES, REVIEW_STATUSES, TASK_STATUS_LABELS, type TaskStatus } from "../../shared/types/domain";
 import { StatusBadge } from "../../shared/components/data-display/status-badge";
 
 export function TasksPage() {
@@ -72,8 +72,10 @@ export function TasksPage() {
       if (filter === "documents") return task.hasDocumentProblem;
 
       if (filter === "execution") {
-        return ["NEW", "IN_PROGRESS", "RETURNED"].includes(task.status);
+        return ["NEW", ...EXECUTION_STATUSES].includes(task.status);
       }
+
+      if (filter === "review") return REVIEW_STATUSES.includes(task.status);
 
       if (filter === "signing") {
         return ["DEPUTY_REVIEW", "FINAL_REVIEW"].includes(task.status);
@@ -113,11 +115,12 @@ export function TasksPage() {
   const counts = {
     all: visible.length,
     execution: visible.filter((task) =>
-      ["NEW", "IN_PROGRESS", "RETURNED"].includes(task.status),
+      ["NEW", ...EXECUTION_STATUSES].includes(task.status),
     ).length,
     signing: visible.filter((task) =>
       ["DEPUTY_REVIEW", "FINAL_REVIEW"].includes(task.status),
     ).length,
+    review: visible.filter((task) => REVIEW_STATUSES.includes(task.status)).length,
     COMPLETED: visible.filter((task) => task.status === "COMPLETED").length,
     overdue: visible.filter((task) => Boolean(getCurrentDelay(task))).length,
   };
@@ -125,6 +128,7 @@ export function TasksPage() {
   const tabs = [
     { value: "all", label: "Barchasi", count: counts.all },
     { value: "execution", label: "Ijroda", count: counts.execution },
+    { value: "review", label: "Tekshiruvda", count: counts.review },
     { value: "signing", label: "Imzoda", count: counts.signing },
     { value: "COMPLETED", label: "Bajarilgan", count: counts.COMPLETED },
     { value: "overdue", label: "Kechikkan", count: counts.overdue },
@@ -145,7 +149,7 @@ export function TasksPage() {
         title="Topshiriqlar reyestri"
         description="Topshiriqlar ijrosi, muddatlari va imzo holatlarini boshqarish."
         actions={
-          hasPermission(user.role, PERMISSIONS.CREATE_TASK) && (
+          hasPermission(user, PERMISSIONS.CREATE_TASK) && (
             <button
               type="button"
               onClick={() => setCreateOpen(true)}
@@ -210,7 +214,7 @@ export function TasksPage() {
               ))}
             </OfficeSelect>
 
-            {user.role !== "DEPUTY" && user.role !== "EXECUTOR" && (
+            {hasPermission(user, PERMISSIONS.VIEW_ALL_TASKS) && (
               <OfficeSelect
                 aria-label="Yo'nalish"
                 value={direction}

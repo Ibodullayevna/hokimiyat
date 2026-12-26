@@ -14,15 +14,18 @@ from apps.organization.models import Direction, Mahalla, TelegramGroup
 
 PASSWORD = "S3cure-Pass-2026"
 
-_media = tempfile.mkdtemp(prefix="hokimiyat-test-media-")
 
-
-@override_settings(MEDIA_ROOT=_media, TELEGRAM_BOT_SECRET="bot-secret")
+@override_settings(TELEGRAM_BOT_SECRET="bot-secret")
 class APITestBase(APITestCase):
     @classmethod
-    def tearDownClass(cls):
-        super().tearDownClass()
-        shutil.rmtree(_media, ignore_errors=True)
+    def setUpClass(cls):
+        # One folder per class, so that parallel test processes do not delete each other's files.
+        media = tempfile.mkdtemp(prefix="hokimiyat-test-media-")
+        cls.addClassCleanup(shutil.rmtree, media, ignore_errors=True)
+        override = override_settings(MEDIA_ROOT=media)
+        override.enable()
+        cls.addClassCleanup(override.disable)
+        super().setUpClass()
 
     @classmethod
     def setUpTestData(cls):

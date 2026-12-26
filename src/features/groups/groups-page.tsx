@@ -9,6 +9,7 @@ import {
 
 import { directions } from "../../shared/api/reference";
 
+import { hasPermission, PERMISSIONS } from "../../shared/constants/permissions";
 import { useSessionStore } from "../auth/session.store";
 import { useAdministrationStore } from "../administration/stores/administration.store";
 
@@ -52,7 +53,7 @@ export function GroupsPage() {
 
   if (!user) return null;
 
-  const admin = user.role === "ADMIN";
+  const admin = hasPermission(user, PERMISSIONS.MANAGE_GROUPS);
 
   const remaining = (group: ManagedGroup) =>
     Math.max(

@@ -9,7 +9,7 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.core.models import PlatformSettings
 from apps.core.permissions import Role
-from apps.organization.models import Direction, Mahalla, TelegramGroup
+from apps.organization.models import Direction, Mahalla, Organization, TelegramGroup
 from apps.tasks import services
 from apps.tasks.models import DocumentRequirement, Task
 
@@ -23,6 +23,8 @@ DIRECTIONS = [
 ]
 
 MAHALLAS = ["Bandikushod", "Qorako'l", "Sohibkor", "Yangiobod", "Navbahor"]
+
+ORGANIZATIONS = [("1-sonli maktab", "social"), ("Markaziy poliklinika", "social")]
 
 TASKS = [
     ("Aholi bandligi bo'yicha hisobot tayyorlash", "finance", DocumentRequirement.EXCEL),
@@ -55,7 +57,7 @@ class Command(BaseCommand):
 
         phones = iter(range(1, 100))
 
-        def make(username, full_name, role, position, direction=None, mahalla=None):
+        def make(username, full_name, role, position, direction=None, mahalla=None, organization=None):
             user, created = User.objects.get_or_create(
                 username=username,
                 defaults=dict(
@@ -64,6 +66,7 @@ class Command(BaseCommand):
                     position=position,
                     direction=direction,
                     mahalla=mahalla,
+                    organization=organization,
                     phone=f"+9989000000{next(phones):02d}",
                 ),
             )
@@ -100,6 +103,34 @@ class Command(BaseCommand):
                 ),
             )
 
+        # Every cabinet works with the mahallas; the association cabinet has their heads on its staff.
+        for number, mahalla in enumerate(mahallas, start=1):
+            mahalla.directions.add(*directions.values())
+            if mahalla.manager_id is None:
+                mahalla.manager = make(
+                    f"rais{number}",
+                    f"{mahalla.name} raisi",
+                    Role.MAHALLA_HEAD,
+                    "Mahalla raisi",
+                    directions["mahalla"],
+                    mahalla,
+                )
+                mahalla.save()
+        for number, (name, code) in enumerate(ORGANIZATIONS, start=1):
+            organization, _ = Organization.objects.get_or_create(name=name)
+            organization.directions.add(directions[code])
+            if organization.head_id is None:
+                organization.head = make(
+                    f"tashkilot{number}",
+                    f"{name} rahbari",
+                    Role.EXECUTOR,
+                    "Tashkilot rahbari",
+                    directions[code],
+                    organization=organization,
+                )
+                organization.save()
+        make("tekshiruvchi", "Tekshiruvchi xodim", Role.REVIEWER, "Bosh mutaxassis", directions["mahalla"])
+
         if not Task.objects.exists():
             for offset, (title, code, requirement) in enumerate(TASKS, start=2):
                 services.create_task(
@@ -118,5 +149,5 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS("Demo ma'lumotlar yaratildi."))
         self.stdout.write("Telefonlar (SMS kod bilan kirish uchun):")
         for user in User.objects.exclude(phone="").order_by("phone"):
-            self.stdout.write(f"  {user.phone}  {user.username:<10} {user.get_role_display()}")
+            self.stdout.write(f"  {user.phone}  {user.username:<10} {user.role_name}")
         self.stdout.write(f"Parol (faqat AUTH_PASSWORD_LOGIN_ENABLED=true bo'lsa): {password}")

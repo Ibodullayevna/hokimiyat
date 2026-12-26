@@ -50,7 +50,7 @@ const EXTENSION_LABELS: Record<TgExtension["status"], string> = {
   REJECTED: "Rad etildi",
 };
 
-const EXECUTION = new Set(["IN_PROGRESS", "RETURNED"]);
+const EXECUTION = new Set(["IN_PROGRESS", "RETURNED", "REJECTED"]);
 
 export function TgTaskDetailPage() {
   const { taskId = "" } = useParams();
@@ -124,12 +124,32 @@ export function TgTaskDetailPage() {
           <Info label="Ijrochi" value={task.executor_name} />
           <Info label="Yo'nalish" value={task.direction_name} />
           {task.mahalla_name && <Info label="Mahalla" value={task.mahalla_name} />}
+          {task.organization_name && <Info label="Tashkilot" value={task.organization_name} />}
           {task.group_name && <Info label="Guruh" value={task.group_name} />}
         </dl>
+        {task.criteria.length > 0 && (
+          <div className="border-t border-(--tg-separator) pt-3 text-sm">
+            <h2 className="tg-hint text-xs font-semibold uppercase">Hisobotda bo'lishi kerak</h2>
+            <ol className="mt-1 list-decimal space-y-1 pl-5">
+              {task.criteria.map((item) => (
+                <li key={item.position}>{item.text}</li>
+              ))}
+            </ol>
+          </div>
+        )}
       </section>
 
       {task.status === "RETURNED" && task.return_reason && (
         <Banner tone="warning" title="Tuzatish uchun qaytarilgan" text={task.return_reason} />
+      )}
+      {task.status === "REJECTED" && (
+        <Banner tone="danger" title="Hisobot rad etildi. Kamchilikni to'g'rilab, qayta yuboring." text={task.return_reason} />
+      )}
+      {["SUBMITTED", "AI_PROCESSING"].includes(task.status) && (
+        <Banner tone="info" title="Hisobot tekshirilmoqda" text={task.submissions[0]?.waiting_note} />
+      )}
+      {task.status === "MANUAL_REVIEW" && (
+        <Banner tone="warning" title="Hisobotni tekshiruvchi ko'rib chiqadi" text={task.submissions[0]?.reason} />
       )}
       {task.status === "CANCELLED" && <Banner tone="danger" title="Bekor qilingan" text={task.cancellation_reason} />}
       {notice && <Banner tone="success" title={notice} />}
@@ -154,7 +174,14 @@ export function TgTaskDetailPage() {
         <ReportSection
           task={task}
           hasDocuments={currentDocuments.length > 0}
-          onDone={(updated) => done("Hisobot topshirildi. Imzo kutilmoqda.", updated)}
+          onDone={(updated) => 
+            done(
+              task.review_mode === "AI"
+                ? "Hisobot tekshirishga yuborildi."
+                : "Hisobot topshirildi. Imzo kutilmoqda.",
+              updated,
+            )
+          }
           onError={setError}
         />
       )}

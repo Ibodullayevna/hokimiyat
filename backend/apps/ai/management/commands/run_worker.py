@@ -1,0 +1,56 @@
+"""Background worker: AI queue, automatic submission, Telegram retries, periodic reports."""
+
+import logging
+import signal
+import time
+
+from django.core.management.base import BaseCommand
+from django.db import close_old_connections
+
+from apps.ai import pipeline, reports
+from apps.bot import deliveries
+from apps.tasks.review import auto_submit_due
+
+logger = logging.getLogger("worker")
+
+
+class Command(BaseCommand):
+    help = "AI navbati va fon vazifalarini bajaradi (doimiy ishlaydi)."
+
+    def add_arguments(self, parser):
+        parser.add_argument("--once", action="store_true", help="Navbatdagi ishlarni bir marta bajarib to'xtaydi")
+        parser.add_argument("--interval", type=float, default=3.0, help="Bo'sh navbatni tekshirish oralig'i, soniya")
+
+    def handle(self, *args, once, interval, **options):
+        self.running = True
+        signal.signal(signal.SIGTERM, self._stop)
+        signal.signal(signal.SIGINT, self._stop)
+        logger.info("Worker ishga tushdi.")
+        last_slow = 0.0
+        while self.running:
+            if not once:
+                close_old_connections()
+            self._safely(auto_submit_due)
+            self._safely(deliveries.retry_due)
+            busy = self._safely(pipeline.process_next)
+            if time.monotonic() - last_slow > 300 or once:
+                self._safely(reports.build_scheduled)
+                last_slow = time.monotonic()
+            if busy:
+                continue
+            if once:
+                break
+            time.sleep(interval)
+        logger.info("Worker to'xtadi.")
+
+    def _stop(self, *args):
+        # The current report is finished first.
+        self.running = False
+
+    @staticmethod
+    def _safely(job):
+        try:
+            return job()
+        except Exception:  # noqa: BLE001 — one failing job must not stop the others
+            logger.exception("Worker xatosi: %s", job.__name__)
+            return None

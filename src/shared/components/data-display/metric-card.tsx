@@ -68,7 +68,7 @@ export function MetricCard({
       <button
         type="button"
         onClick={onClick}
-        className={`${style} hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-[0_6px_20px_rgba(23,62,59,0.07)]`}
+        className={`${style} flex flex-col items-stretch justify-start hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-[0_6px_20px_rgba(23,62,59,0.07)]`}
       >
         {content}
       </button>

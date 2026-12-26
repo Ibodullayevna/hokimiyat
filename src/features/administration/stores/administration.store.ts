@@ -3,7 +3,8 @@ import { create } from "zustand";
 import { api, fetchAll, toApiError } from "../../../shared/api/client";
 import type { ApiUser } from "../../../shared/api/mappers";
 import { loadReference } from "../../../shared/api/reference";
-import { useSessionStore } from "../../auth/session.store";
+import { requirePermission } from "../../auth/access";
+import { PERMISSIONS } from "../../../shared/constants/permissions";
 import type {
   ManagedEmployee,
   ManagedGroup,
@@ -36,7 +37,10 @@ const mapEmployee = (item: ApiUser): ManagedEmployee => ({
   telegramId: item.telegram_id ?? "",
   directionId: item.direction ?? "",
   mahallaId: item.mahalla ?? "",
+  organizationId: item.organization ?? "",
   role: item.role,
+  extraPermissions: item.extra_permissions,
+  deniedPermissions: item.denied_permissions,
   active: item.active,
   blocked: item.blocked,
 });
@@ -71,12 +75,6 @@ interface AdministrationState {
   saveMahalla: (item: ManagedMahalla) => Promise<string>;
   saveEmployee: (item: ManagedEmployee) => Promise<void>;
   saveGroup: (item: ManagedGroup) => Promise<void>;
-}
-
-function requireAdmin() {
-  if (useSessionStore.getState().user?.role !== "ADMIN") {
-    throw new Error("Ushbu amal faqat administrator uchun.");
-  }
 }
 
 function upsert<T extends { id: string }>(list: T[], item: T): T[] {
@@ -116,7 +114,7 @@ export const useAdministrationStore = create<AdministrationState>((set, get) => 
     },
 
     async saveMahalla(item) {
-      requireAdmin();
+      requirePermission(PERMISSIONS.MANAGE_MAHALLAS);
       if (!item.name.trim()) throw new Error("Mahalla nomini kiriting.");
 
       const exists = get().mahallas.some((entry) => entry.id === item.id);
@@ -152,7 +150,7 @@ export const useAdministrationStore = create<AdministrationState>((set, get) => 
     },
 
     async saveEmployee(item) {
-      requireAdmin();
+      requirePermission(PERMISSIONS.MANAGE_USERS);
       if (!item.fullName.trim() || !item.position.trim()) {
         throw new Error("F.I.Sh. va lavozimni kiriting.");
       }
@@ -165,7 +163,10 @@ export const useAdministrationStore = create<AdministrationState>((set, get) => 
         telegram_id: blank(item.telegramId),
         direction: blank(item.directionId),
         mahalla: blank(item.mahallaId),
+        organization: blank(item.organizationId),
         role: item.role,
+        extra_permissions: item.extraPermissions,
+        denied_permissions: item.deniedPermissions,
         active: item.active,
         blocked: item.blocked,
       };
@@ -195,7 +196,7 @@ export const useAdministrationStore = create<AdministrationState>((set, get) => 
     },
 
     async saveGroup(item) {
-      requireAdmin();
+      requirePermission(PERMISSIONS.MANAGE_GROUPS);
       if (!item.name.trim()) throw new Error("Guruh nomini kiriting.");
       if (item.status === "ACTIVE" && !item.directionId && !item.mahallaId) {
         throw new Error("Yo'nalish yoki mahallani tanlang.");

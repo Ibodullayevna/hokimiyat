@@ -12,6 +12,24 @@ from apps.core.permissions import Role
 from .phone import normalize_phone
 
 
+class AccessRole(TimeStampedModel):
+    """A role: a named, editable set of permissions. ``User.role`` stores its ``code``."""
+
+    code = models.SlugField(max_length=64, unique=True)
+    name = models.CharField(max_length=100, unique=True)
+    description = models.CharField(max_length=255, blank=True)
+    permissions = models.JSONField(default=list, blank=True)
+    is_system = models.BooleanField(default=False, editable=False)
+
+    class Meta:
+        ordering = ["-is_system", "created_at", "name"]
+        verbose_name = "Rol"
+        verbose_name_plural = "Rollar"
+
+    def __str__(self):
+        return self.name
+
+
 class User(AbstractUser):
     """Hokimiyat employee.
 
@@ -22,7 +40,9 @@ class User(AbstractUser):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     full_name = models.CharField(max_length=255)
-    role = models.CharField(max_length=16, choices=Role.choices, default=Role.EXECUTOR, db_index=True)
+    role = models.CharField("Rol", max_length=64, default=Role.EXECUTOR, db_index=True)
+    extra_permissions = models.JSONField("Qo'shimcha ruxsatlar", default=list, blank=True)
+    denied_permissions = models.JSONField("Olib qo'yilgan ruxsatlar", default=list, blank=True)
     position = models.CharField(max_length=255, blank=True)
     direction = models.ForeignKey(
         "organization.Direction",
@@ -33,6 +53,13 @@ class User(AbstractUser):
     )
     mahalla = models.ForeignKey(
         "organization.Mahalla",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="employees",
+    )
+    organization = models.ForeignKey(
+        "organization.Organization",
         null=True,
         blank=True,
         on_delete=models.SET_NULL,
@@ -70,6 +97,11 @@ class User(AbstractUser):
     def can_log_in(cls):
         """Active employees plus those still waiting for their first login."""
         return cls.objects.filter(Q(is_active=True) | Q(deactivated_at__isnull=True))
+
+    @property
+    def role_name(self) -> str:
+        role = AccessRole.objects.filter(code=self.role).first()
+        return role.name if role else self.role
 
     @property
     def is_blocked(self) -> bool:

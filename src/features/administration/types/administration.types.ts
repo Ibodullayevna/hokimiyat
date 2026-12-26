@@ -16,7 +16,10 @@ export interface ManagedEmployee {
   telegramId: string;
   directionId: string;
   mahallaId: string;
+  organizationId: string;
   role: Role;
+  extraPermissions: string[];
+  deniedPermissions: string[];
   active: boolean;
   /** Inactive and not blocked: the first SMS or Telegram login activates the employee. */
   blocked: boolean;

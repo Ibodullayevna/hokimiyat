@@ -17,13 +17,14 @@ import {
 
 } from "lucide-react";
 import { useSessionStore } from "../auth/session.store";
-import { useTaskStore, canViewTask, currentSignatures } from "./task.store";
+import { useTaskStore, canSignTask, canViewTask, currentSignatures } from "./task.store";
 import { getCurrentDelay } from "./task.metrics";
 import { directions } from "../../shared/api/reference";
 import { executors, formatDate, requirementLabels } from "./task.constants";
 import { hasPermission, PERMISSIONS } from "../../shared/constants/permissions";
 import { StatusBadge } from "../../shared/components/data-display/status-badge";
-import type { TaskDocument } from "../../shared/types/domain";
+import { EXECUTION_STATUSES, REVIEW_STATUSES, type TaskDocument } from "../../shared/types/domain";
+import { SubmissionCard } from "../review/submission-card";
 
 type Action = "accept" | "submit" | "sign" | "return" | "cancel" | "deadline";
 
@@ -73,19 +74,30 @@ export function TaskDetailPage() {
   const delay = getCurrentDelay(task);
   const signatures = currentSignatures(task);
 
-  const canSign =
-    (user.role === "DEPUTY" && task.status === "DEPUTY_REVIEW") ||
-    (user.role === "FINAL_SIGNER" && task.status === "FINAL_REVIEW");
+  const canSign = canSignTask(task, user);
+  const isExecutor = task.executorId === user.id;
+  // The server decides; this only hides the form from people who cannot use it.
+  const canReview = hasPermission(user, PERMISSIONS.REVIEW_EVIDENCE) && !isExecutor;
 
   const steps = [
     { status: "NEW", label: "Yangi" },
     { status: "IN_PROGRESS", label: "Ijroda" },
-    { status: "DEPUTY_REVIEW", label: "Zam imzosi" },
-    { status: "FINAL_REVIEW", label: "Yakuniy imzo" },
+    ...(task.reviewMode === "AI"
+      ? [{ status: "MANUAL_REVIEW", label: "Tekshiruvda" }]
+      : [
+          { status: "DEPUTY_REVIEW", label: "Zam imzosi" },
+          { status: "FINAL_REVIEW", label: "Yakuniy imzo" },
+        ]),
     { status: "COMPLETED", label: "Bajarildi" },
   ];
 
-  const activeStep = steps.findIndex((step) => step.status === task.status);
+  const activeStep = steps.findIndex((step) =>
+    REVIEW_STATUSES.includes(task.status)
+      ? step.status === "MANUAL_REVIEW"
+      : EXECUTION_STATUSES.includes(task.status)
+        ? step.status === "IN_PROGRESS"
+        : step.status === task.status,
+  );
 
   function openAction(value: Action) {
     setReason("");
@@ -220,7 +232,7 @@ export function TaskDetailPage() {
         <div className="mt-7 border-t pt-6">
           <h2 className="mb-5 text-sm font-semibold">Ijro bosqichlari</h2>
 
-          <ol className="grid gap-3 sm:grid-cols-5 sm:gap-0">
+          <ol className="grid gap-3 sm:auto-cols-fr sm:grid-flow-col sm:gap-0">
             {steps.map((step, index) => {
               const completed =
                 index < activeStep ||
@@ -295,9 +307,9 @@ export function TaskDetailPage() {
         </div>
       )}
 
-      {task.returnReason && task.status === "RETURNED" && (
+      {task.returnReason && ["RETURNED", "REJECTED"].includes(task.status) && (
         <div className="rounded-xl border border-orange-200 bg-orange-50 p-4 text-orange-800">
-          <p className="font-semibold">Qaytarish sababi</p>
+          <p className="font-semibold">{task.status === "REJECTED" ? "Hisobot rad etildi" : "Qaytarish sababi"}</p>
           <p className="mt-1 text-sm">{task.returnReason}</p>
         </div>
       )}
@@ -373,8 +385,67 @@ export function TaskDetailPage() {
                   {requirementLabels[task.requirement]}
                 </p>
               </div>
+
+              {(task.mahallaName || task.organizationName) && (
+                <div>
+                  <p className="text-xs text-muted-foreground">
+                    {task.mahallaName ? "Mahalla" : "Tashkilot"}
+                  </p>
+                  <p className="mt-1 font-medium">
+                    {task.mahallaName ?? task.organizationName}
+                  </p>
+                </div>
+              )}
+
+              <div>
+                <p className="text-xs text-muted-foreground">Tasdiqlash usuli</p>
+                <p className="mt-1 font-medium">
+                  {task.reviewMode === "AI" ? "AI va tekshiruvchi" : "Ikki bosqichli imzo"}
+                  {task.isConfidential && ", maxfiy"}
+                </p>
+              </div>
             </div>
+
+            {task.criteria.length > 0 && (
+              <div className="mt-5 border-t pt-5">
+                <h3 className="text-sm font-semibold">Hisobotda bo'lishi kerak</h3>
+                <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm leading-6">
+                  {task.criteria.map((item) => (
+                    <li key={item.position}>
+                      {item.text}
+                      {item.min_files > 1 && (
+                        <span className="text-muted-foreground">
+                          {" "}
+                          (kamida {item.min_files} ta{" "}
+                          {item.evidence === "PHOTO" ? "rasm" : item.evidence === "DOCUMENT" ? "hujjat" : "fayl"})
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
           </section>
+
+          {task.submissions.length > 0 && (
+            <section className="rounded-[20px] border bg-card shadow-[0_5px_24px_rgba(23,62,59,0.035)]">
+              <h2 className="border-b p-5 text-base font-semibold tracking-tight">Hisobotlar va tekshiruv natijasi</h2>
+              <div className="divide-y">
+                {task.submissions.map((item) => (
+                  <div key={item.id} className="p-5">
+                    <SubmissionCard
+                      submission={item}
+                      canReview={canReview && item.status === "MANUAL_REVIEW"}
+                      onDone={() => {
+                        setNotice("Qaror saqlandi.");
+                        void store.refreshTask(task.id).catch(() => undefined);
+                      }}
+                    />
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
           {/* Documents */}
           <section className="rounded-[20px] border bg-card shadow-[0_5px_24px_rgba(23,62,59,0.035)]">
@@ -388,7 +459,7 @@ export function TaskDetailPage() {
                 </p>
               </div>
 
-              {hasPermission(user.role, PERMISSIONS.SUBMIT_REPORT) &&
+              {hasPermission(user, PERMISSIONS.SUBMIT_REPORT) &&
                 !["NEW", "COMPLETED", "CANCELLED"].includes(task.status) && (
                   <button
                     type="button"
@@ -415,7 +486,7 @@ export function TaskDetailPage() {
                 />
               )}
 
-              {hasPermission(user.role, PERMISSIONS.SUBMIT_REPORT) &&
+              {hasPermission(user, PERMISSIONS.SUBMIT_REPORT) &&
                 !["NEW", "CANCELLED"].includes(task.status) &&
                 task.requirement !== "LIVE_PHOTO" && (
                   <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm font-medium text-primary hover:bg-blue-50">
@@ -424,7 +495,7 @@ export function TaskDetailPage() {
 
                     <input
                       type="file"
-                      accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png,.heic"
+                      accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png,.heic,.mp4,.mov"
                       disabled={uploading}
                       className="sr-only"
                       onChange={async (event) => {
@@ -513,9 +584,9 @@ export function TaskDetailPage() {
               </div>
             )}
 
-            {user.role === "EXECUTOR" &&
+            {isExecutor && hasPermission(user, PERMISSIONS.SUBMIT_REPORT) &&
               task.requirement === "TEXT_ONLY" &&
-              ["IN_PROGRESS", "RETURNED"].includes(task.status) && (
+              EXECUTION_STATUSES.includes(task.status) && (
                 <div className="border-t p-5">
                   <label className="mb-2 block text-sm font-medium">
                     Matnli hisobot
@@ -561,7 +632,7 @@ export function TaskDetailPage() {
               )}
             </div>
 
-            {hasPermission(user.role, PERMISSIONS.COMMENT) && (
+            {hasPermission(user, PERMISSIONS.COMMENT) && (
               <form
                 className="mt-5 space-y-3"
                 onSubmit={async (event) => {
@@ -605,7 +676,7 @@ export function TaskDetailPage() {
             </h2>
 
             <div className="mt-4 space-y-3">
-              {user.role === "EXECUTOR" && task.status === "NEW" && (
+              {isExecutor && hasPermission(user, PERMISSIONS.ACCEPT_TASK) && task.status === "NEW" && (
                 <button
                   onClick={() => openAction("accept")}
                   className="min-h-12 w-full rounded-lg bg-primary font-medium text-white"
@@ -614,8 +685,8 @@ export function TaskDetailPage() {
                 </button>
               )}
 
-              {user.role === "EXECUTOR" &&
-                ["IN_PROGRESS", "RETURNED"].includes(task.status) && (
+              {isExecutor && hasPermission(user, PERMISSIONS.SUBMIT_REPORT) &&
+                EXECUTION_STATUSES.includes(task.status) && (
                   <button
                     onClick={() => openAction("submit")}
                     className="min-h-12 w-full rounded-lg bg-primary font-medium text-white"
@@ -634,17 +705,17 @@ export function TaskDetailPage() {
                     Imzolash
                   </button>
 
-                  <button
+                  {hasPermission(user, PERMISSIONS.RETURN_TASK) && <button
                     onClick={() => openAction("return")}
                     className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg border border-amber-200 text-amber-700 hover:bg-amber-50"
                   >
                     <RotateCcw size={17} />
                     Qaytarish
-                  </button>
+                  </button>}
                 </>
               )}
 
-              {hasPermission(user.role, PERMISSIONS.CHANGE_DEADLINE) && (
+              {hasPermission(user, PERMISSIONS.CHANGE_DEADLINE) && (
                 <button
                   onClick={() => openAction("deadline")}
                   className="min-h-11 w-full rounded-lg border text-sm font-medium hover:bg-slate-50"
@@ -653,7 +724,7 @@ export function TaskDetailPage() {
                 </button>
               )}
 
-              {hasPermission(user.role, PERMISSIONS.CANCEL_TASK) &&
+              {hasPermission(user, PERMISSIONS.CANCEL_TASK) &&
                 task.status !== "CANCELLED" && (
                   <button
                     onClick={() => openAction("cancel")}
@@ -665,13 +736,16 @@ export function TaskDetailPage() {
 
               {task.status === "COMPLETED" && (
                 <div className="rounded-lg bg-emerald-50 p-4 text-sm font-medium text-emerald-700">
-                  Ikki bosqichli tasdiqlash yakunlangan.
+                  {task.reviewMode === "AI"
+                    ? "Hisobot tasdiqlangan va arxivga joylangan."
+                    : "Ikki bosqichli tasdiqlash yakunlangan."}
                 </div>
               )}
             </div>
           </section>
 
           {/* Signatures */}
+          {task.reviewMode === "SIGNATURE" && (
           <section className="rounded-[20px] border bg-card shadow-[0_5px_24px_rgba(23,62,59,0.035)] p-5">
             <h2 className="text-base font-semibold tracking-tight">
               Imzo zanjiri
@@ -724,6 +798,8 @@ export function TaskDetailPage() {
               })}
             </div>
           </section>
+
+          )}
 
           {/* Timeline */}
           <section className="rounded-xl border bg-card shadow-[0_5px_24px_rgba(23,62,59,0.035)] p-5">

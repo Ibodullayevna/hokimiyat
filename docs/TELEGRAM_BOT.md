@@ -67,6 +67,8 @@ Testlar: `cd bot && python -m unittest discover -s tests -t .` va `cd backend &&
 3. Web panel → **Telegram guruhlar**: guruhga yo'nalish (va kerak bo'lsa mahalla) tanlang, holatini **«Faol»** qiling.
 4. Shundan keyin shu guruh tanlangan har bir yangi topshiriq guruhga yuboriladi.
 
+O'rinbosar guruhni o'zi ham ulay oladi: **Mening kabinetim → Telegram guruhlari → Guruhni biriktirish**, u yerga `/id` ko'rsatgan raqamni yozadi. Shu bo'limda tasdiqlangan ishlar yuboriladigan arxiv guruhi ham tanlanadi.
+
 Guruh ID sini bilish uchun guruhda `/id` yozing. Bot guruhdan chiqarilsa, guruh avtomatik «O'chirilgan» bo'ladi.
 
 **Guruh a'zolari** botga avtomatik qayd etiladi: guruhga qo'shilganda, chiqqanda (bot administrator bo'lsa) va guruhda yozganda. Telegram hisobi xodim profiliga bog'langan a'zolar Mini App'da guruh topshiriqlarini ko'radi va ularga rasm/hujjat yuklay oladi (qabul qilish, hisobot topshirish va muddat so'rash faqat ijrochiga).
@@ -77,11 +79,11 @@ Guruh ID sini bilish uchun guruhda `/id` yozing. Bot guruhdan chiqarilsa, guruh 
 2. «📱 Telefon raqamni yuborish» tugmasi orqali **o'z** raqamini yuboradi.
 3. Raqam xodimlar ro'yxatida bo'lsa — hisob darhol bog'lanadi va hali kirmagan xodim avtomatik faollashadi. Bloklangan xodim kira olmaydi. Raqam ro'yxatda bo'lmasa — administratorga ro'yxatdan o'tish so'rovi ketadi (web → Xodimlar → Telegram so'rovlari).
 
-Bog'langan xodimga menyu chiqadi: **📋 Topshiriqlarim**, **🔔 Bildirishnomalar**, **👤 Profil**, **❓ Yordam**, hamda pastki chap burchakda **«Ilova»** tugmasi (Mini App).
+Bog'langan xodimga menyu chiqadi: **📋 Topshiriqlarim**, **🔔 Bildirishnomalar**, **👤 Profil**, **❓ Yordam**, topshiriq yaratish ruxsati borlarga **➕ Topshiriq yaratish**, hamda pastki chap burchakda **«Ilova»** tugmasi (Mini App).
 
 ## 6. Topshiriq oqimi
 
-1. **Topshiriq yaratiladi** (web yoki API) va unga Telegram guruh tanlanadi.
+1. **Topshiriq yaratiladi**: webda yoki botda (**➕ Topshiriq yaratish** tugmasi yoki `/new`). Bot yo'nalish, ijrochi, guruh, nom, matn, hisobot turi va muddatni ketma-ket so'raydi. Ruxsat yangi berilgan bo'lsa, tugma `/start` dan keyin chiqadi. Telegram guruh ixtiyoriy.
 2. Bot guruhga xabar yuboradi: raqam, nom, tavsif, ijrochi, yo'nalish, mahalla, muddat, talab va **«📱 Topshiriqni ochish»** tugmasi. Talab **jonli foto** bo'lsa tugma **«📸 Jonli foto yuborish»** bo'ladi.
 3. Ijrochiga shaxsiy xabar keladi (ilovani ochadigan tugma bilan).
 4. Tugma bosilganda Mini App ochiladi, foydalanuvchi `initData` bilan avtomatik kiradi va to'g'ridan-to'g'ri o'sha topshiriq sahifasiga o'tadi.
@@ -91,6 +93,7 @@ Bog'langan xodimga menyu chiqadi: **📋 Topshiriqlarim**, **🔔 Bildirishnomal
    - **Boshqa talablar** — Mini App'dan fayl tanlash/kamera yoki guruhda bot xabariga **reply** qilib rasm/hujjat yuborish. Izohga raqam yozish ham ishlaydi: `T-00012`. Bot «✅ T-00012 topshiriqqa biriktirildi» deb javob beradi.
    - Guruhga reply'siz tashlangan hujjatlar «Tasniflanmagan hujjatlar» bo'limiga tushadi (guruhga yo'nalish biriktirilgan bo'lsa).
 7. Ijrochi **hisobot topshiradi** → o'rinbosarga xabar ketadi → imzolar → «Bajarildi». Bajarilganda yoki bekor qilinganda bot guruhdagi asl xabarga javob yozadi.
+   **AI tekshiruvi** tanlangan topshiriqda imzo o'rniga: mas'ul rasm yoki hujjatni guruhga tashlaydi, bot uni topshiriqqa bog'laydi (bir nechta topshiriq bo'lsa, qaysi biri ekanini so'raydi) va **«📤 Hisobotni yuborish»** tugmasini chiqaradi. Natija guruhga javob bo'lib yoziladi. Batafsil: [`AI_TEKSHIRUV.md`](AI_TEKSHIRUV.md).
 8. Kerak bo'lsa ijrochi Mini App'dan **muddat uzaytirishni so'raydi**; qaror haqida xabar keladi.
 
 Bildirishnoma beriladigan hodisalar: yangi topshiriq, qabul qilindi, hisobot topshirildi, imzo kutilmoqda, bajarildi, qaytarildi, bekor qilindi, muddat o'zgardi, muddat so'rovi va unga javob, guruhdan yangi fayl.
@@ -114,6 +117,8 @@ Mini App Telegram mavzusiga (yorug'/qorong'i) moslashadi, Telegram'ning «Orqaga
 | POST | `/api/v1/bot/groups/members/` | Guruh a'zosini qayd etish |
 | POST | `/api/v1/bot/groups/upload/` | Guruhdagi rasm/hujjatni topshiriqqa biriktirish |
 | GET | `/api/v1/bot/users/<telegram_id>/` | Xodim, faol topshiriqlar, o'qilmagan xabarlar |
+| GET | `/api/v1/bot/users/<telegram_id>/task-options/` | Topshiriq yaratish uchun yo'nalish, ijrochi va guruhlar |
+| POST | `/api/v1/bot/tasks/` | Xodim nomidan topshiriq yaratish |
 | POST | `/api/v1/auth/telegram/link/` | Telefon raqami orqali hisobni bog'lash |
 | POST | `/api/v1/registration-requests/` | Ro'yxatdan o'tish so'rovi |
 | POST | `/api/v1/inbox/receive/` | Tasniflanmagan hujjat |

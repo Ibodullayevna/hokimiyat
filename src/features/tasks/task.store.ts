@@ -3,10 +3,13 @@ import { create } from "zustand";
 import { api, fetchAll, toApiError } from "../../shared/api/client";
 import { mapTask, type ApiTask } from "../../shared/api/mappers";
 import { rememberExecutors } from "../../shared/api/reference";
+import { hasPermission, PERMISSIONS } from "../../shared/constants/permissions";
 import { getCameraCapture } from "../../shared/lib/camera-capture";
 import type {
   DocumentRequirement,
+  ReviewMode,
   Task,
+  TaskCriterion,
   TaskDocument,
   User,
 } from "../../shared/types/domain";
@@ -20,14 +23,34 @@ export interface CreateTaskInput {
   mahallaId?: string;
   dueAt: string;
   requirement: DocumentRequirement;
+  reviewMode?: ReviewMode;
+  isConfidential?: boolean;
+  criteria?: Omit<TaskCriterion, "position">[];
 }
 
 /** Client-side mirror of the server visibility rule (the server is authoritative). */
 export function canViewTask(task: Task, user: User) {
-  if (user.role === "ADMIN") return false;
-  if (user.role === "DEPUTY") return task.directionId === user.directionId;
-  if (user.role === "EXECUTOR") return task.executorId === user.id;
-  return true;
+  if (hasPermission(user, PERMISSIONS.VIEW_ALL_TASKS)) return true;
+  if (task.executorId === user.id || task.creatorId === user.id) return true;
+  if (
+    hasPermission(user, PERMISSIONS.VIEW_UNIT_TASKS) &&
+    ((user.mahallaId && task.mahallaId === user.mahallaId) ||
+      (user.organizationId && task.organizationId === user.organizationId))
+  ) {
+    return true;
+  }
+  return (
+    hasPermission(user, PERMISSIONS.VIEW_DIRECTION_TASKS) &&
+    Boolean(user.directionId) &&
+    task.directionId === user.directionId
+  );
+}
+
+/** Is the task waiting for a signature this user may give? */
+export function canSignTask(task: Task, user: User) {
+  if (!canViewTask(task, user)) return false;
+  if (task.status === "DEPUTY_REVIEW") return hasPermission(user, PERMISSIONS.FIRST_SIGN);
+  return task.status === "FINAL_REVIEW" && hasPermission(user, PERMISSIONS.FINAL_SIGN);
 }
 
 export function currentDocuments(task: Task): TaskDocument[] {
@@ -122,6 +145,9 @@ export const useTaskStore = create<TaskState>((set, get) => {
           mahalla: input.mahallaId || null,
           due_at: input.dueAt,
           requirement: input.requirement,
+          review_mode: input.reviewMode,
+          is_confidential: input.isConfidential ?? false,
+          criteria: input.criteria,
         });
         return put(data).id;
       } catch (error) {

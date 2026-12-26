@@ -1,7 +1,8 @@
 import django_filters
+from django.db.models import Q
 from rest_framework import viewsets
 
-from apps.core.permissions import Perm, Role, require
+from apps.core.permissions import Perm, has_permission, require
 
 from .models import AuditEntry
 from .serializers import AuditEntrySerializer
@@ -17,7 +18,7 @@ class AuditFilter(django_filters.FilterSet):
 
 
 class AuditEntryViewSet(viewsets.ReadOnlyModelViewSet):
-    """Audit jurnali (faqat o'qish). O'rinbosar faqat o'z yo'nalishini ko'radi."""
+    """Audit jurnali (faqat o'qish). Hammasini ko'rish huquqi bo'lmasa — faqat o'z yo'nalishi."""
 
     serializer_class = AuditEntrySerializer
     permission_classes = [require(Perm.VIEW_AUDIT)]
@@ -30,6 +31,9 @@ class AuditEntryViewSet(viewsets.ReadOnlyModelViewSet):
             return AuditEntry.objects.none()
         qs = AuditEntry.objects.select_related("task")
         user = self.request.user
-        if user.role == Role.DEPUTY:
-            qs = qs.filter(direction_id=user.direction_id)
+        if not (has_permission(user, Perm.VIEW_ALL_TASKS) or has_permission(user, Perm.MANAGE_USERS)):
+            own = Q(actor=user)
+            if user.direction_id:
+                own |= Q(direction_id=user.direction_id)
+            qs = qs.filter(own)
         return qs

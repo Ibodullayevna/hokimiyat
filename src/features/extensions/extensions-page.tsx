@@ -1,3 +1,4 @@
+import { EXECUTION_STATUSES } from "../../shared/types/domain";
 import { ExtensionCard } from "./extension-card";
 import { useState } from "react";
 
@@ -9,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 
+import { hasPermission, PERMISSIONS } from "../../shared/constants/permissions";
 import { useSessionStore } from "../auth/session.store";
 import { useTaskStore, canViewTask } from "../tasks/task.store";
 import { formatDate } from "../tasks/task.constants";
@@ -68,7 +70,8 @@ export function ExtensionsPage() {
 
   const available = visibleTasks.filter(
     (task) =>
-      ["IN_PROGRESS", "RETURNED"].includes(task.status) &&
+      EXECUTION_STATUSES.includes(task.status) &&
+      (task.executorId === user.id || hasPermission(user, PERMISSIONS.REVIEW_EXTENSION)) &&
       !requests.some(
         (request) =>
           request.taskId === task.id &&
@@ -167,7 +170,7 @@ export function ExtensionsPage() {
         title="Muddat so'rovlari"
         description="Ijro muddatlarini uzaytirish va kelishish jarayoni."
         actions={
-          ["EXECUTOR", "DEPUTY"].includes(user.role) && (
+          hasPermission(user, PERMISSIONS.REQUEST_EXTENSION) && (
             <button
               type="button"
               className={primary}

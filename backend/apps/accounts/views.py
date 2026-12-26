@@ -1,24 +1,42 @@
+import uuid
+
+import django_filters
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.text import slugify
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
 from rest_framework import generics, mixins, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView, TokenVerifyView
 
 from apps.audit.models import AuditCategory
 from apps.audit.services import log_action
-from apps.core.exceptions import WorkflowError
-from apps.core.permissions import IsAdminRole, IsTelegramBot, Perm, Role, require
+from apps.core.exceptions import WorkflowError, WorkflowForbidden
+from apps.core.permissions import (
+    LOCKED_PERMISSIONS,
+    PERMISSION_GROUPS,
+    SENSITIVE_PERMISSIONS,
+    IsTelegramBot,
+    Perm,
+    has_permission,
+    require,
+    users_with_permission,
+)
+from apps.organization.models import Mahalla, Organization
+from apps.organization.scope import managed_direction, own_direction_ids, sees_district
 
 from . import auth_services
-from .models import Delegation, RegistrationRequest, User
+from .access import check_role_change, check_user_change, ensure_can_manage
+from .models import AccessRole, Delegation, RegistrationRequest, User
 from .serializers import (
+    AccessRoleSerializer,
     ChangePasswordSerializer,
     DelegationSerializer,
     LoginResponseSerializer,
@@ -29,9 +47,11 @@ from .serializers import (
     OtpRequestResponseSerializer,
     OtpRequestSerializer,
     OtpVerifySerializer,
+    PermissionGroupSerializer,
     RegistrationApproveSerializer,
     RegistrationRequestSerializer,
     SetPasswordSerializer,
+    StaffAttachSerializer,
     TelegramLinkSerializer,
     TelegramLoginSerializer,
     UserCreateSerializer,
@@ -235,15 +255,38 @@ class ChangePasswordView(generics.GenericAPIView):
 # ---------------------------------------------------------------------------
 # Users
 # ---------------------------------------------------------------------------
+# These see every employee; CREATE_TASK alone only shows the creator's own direction.
+USER_LIST_PERMISSIONS = (
+    Perm.VIEW_USERS,
+    Perm.MANAGE_USERS,
+    Perm.MANAGE_DELEGATIONS,
+    Perm.MANAGE_DIRECTIONS,
+    Perm.MANAGE_MAHALLAS,
+)
+
+
 class CanReadUsers(permissions.BasePermission):
-    """List/read: VIEW_USERS or CREATE_TASK (task creators pick executors)."""
+    """Read: anyone who has to pick an employee somewhere. Write: MANAGE_USERS."""
 
     def has_permission(self, request, view):
-        from apps.core.permissions import has_permission
-
+        allowed = [Perm.MANAGE_USERS, Perm.MANAGE_CABINET]
         if request.method in permissions.SAFE_METHODS:
-            return has_permission(request.user, Perm.VIEW_USERS) or has_permission(request.user, Perm.CREATE_TASK)
-        return has_permission(request.user, Perm.MANAGE_USERS)
+            allowed = [*USER_LIST_PERMISSIONS, Perm.CREATE_TASK, Perm.MANAGE_CABINET]
+        return any(has_permission(request.user, permission) for permission in allowed)
+
+
+class UserFilter(django_filters.FilterSet):
+    can_execute = django_filters.BooleanFilter(
+        method="filter_can_execute", label="true — faqat topshiriq berish mumkin bo'lgan faol xodimlar"
+    )
+
+    class Meta:
+        model = User
+        fields = ["role", "direction", "mahalla", "organization", "is_active"]
+
+    def filter_can_execute(self, queryset, name, value):
+        executors = [user.pk for user in users_with_permission(Perm.ACCEPT_TASK)]
+        return queryset.filter(pk__in=executors) if value else queryset.exclude(pk__in=executors)
 
 
 @extend_schema_view(
@@ -256,19 +299,58 @@ class CanReadUsers(permissions.BasePermission):
 )
 class UserViewSet(viewsets.ModelViewSet):
     permission_classes = [CanReadUsers]
-    filterset_fields = ["role", "direction", "mahalla", "is_active"]
+    filterset_class = UserFilter
     search_fields = ["full_name", "username", "phone", "telegram_id", "position"]
     ordering_fields = ["full_name", "role", "date_joined"]
 
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return User.objects.none()
-        qs = User.objects.select_related("direction", "mahalla")
+        qs = User.objects.select_related("direction", "mahalla", "organization")
         user = self.request.user
-        # Deputies only see employees of their own direction.
-        if user.role == Role.DEPUTY:
-            qs = qs.filter(Q(direction_id=user.direction_id) | Q(pk=user.pk))
+        # A cabinet sees its own staff and the heads of the mahallas/organizations it works with.
+        if not sees_district(user):
+            own = own_direction_ids(user)
+            mahallas = Mahalla.objects.filter(directions__in=own, manager__isnull=False)
+            organizations = Organization.objects.filter(directions__in=own, head__isnull=False)
+            qs = qs.filter(
+                Q(direction_id__in=own)
+                | Q(pk=user.pk)
+                | Q(pk__in=mahallas.values("manager_id"))
+                | Q(pk__in=organizations.values("head_id"))
+            )
         return qs
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        user = self.request.user if self.request else None
+        if user and user.is_authenticated and not sees_district(user):
+            context["cabinet_ids"] = set(own_direction_ids(user))
+            context["viewer_id"] = user.pk
+        return context
+
+    def _limit_to_cabinet(self, serializer):
+        """A cabinet manager's changes always stay inside the own cabinet."""
+        user = self.request.user
+        if has_permission(user, Perm.MANAGE_USERS):
+            return
+        direction = managed_direction(user)
+        data = serializer.validated_data
+        if serializer.instance is None or data.get("direction") is not None:
+            data["direction"] = direction
+        for field in ("mahalla", "organization"):
+            unit = data.get(field)
+            if unit is not None and not unit.directions.filter(pk=direction.pk).exists():
+                raise WorkflowForbidden(f"«{unit}» sizning kabinetingizga biriktirilmagan.")
+        if serializer.instance is not None and data.keys() & {"telegram_id", "phone", "username", "password"}:
+            changed = {
+                key
+                for key in data.keys() & {"telegram_id", "phone", "username"}
+                if (data[key] or "") != (getattr(serializer.instance, key) or "")
+            }
+            if changed and serializer.instance.last_login:
+                # Whoever controls the phone controls the account.
+                raise WorkflowForbidden("Tizimga kirgan xodimning telefon va loginini administrator o'zgartiradi.")
 
     def get_serializer_class(self):
         if self.action == "create":
@@ -276,24 +358,46 @@ class UserViewSet(viewsets.ModelViewSet):
         return UserSerializer
 
     def perform_create(self, serializer):
-        user = serializer.save()
-        log_action(
-            self.request.user, "Xodim qo'shildi", AuditCategory.USER, description=user.full_name, reference=str(user.pk)
-        )
-
-    def perform_update(self, serializer):
+        self._limit_to_cabinet(serializer)
+        check_user_change(self.request.user, serializer.validated_data)
         user = serializer.save()
         log_action(
             self.request.user,
-            "Xodim ma'lumotlari tahrirlandi",
+            "Xodim qo'shildi",
             AuditCategory.USER,
             description=user.full_name,
             reference=str(user.pk),
+            direction=user.direction,
+        )
+
+    def perform_update(self, serializer):
+        target = serializer.instance
+        before_direction = target.direction
+        self._limit_to_cabinet(serializer)
+        check_user_change(self.request.user, serializer.validated_data, target)
+        before = (target.role, set(target.extra_permissions), set(target.denied_permissions))
+        user = serializer.save()
+        access_changed = before != (user.role, set(user.extra_permissions), set(user.denied_permissions))
+        description = user.full_name
+        if access_changed:
+            description += f": rol — {user.role_name}"
+            if user.extra_permissions:
+                description += f"; qo'shimcha: {', '.join(user.extra_permissions)}"
+            if user.denied_permissions:
+                description += f"; olib qo'yilgan: {', '.join(user.denied_permissions)}"
+        log_action(
+            self.request.user,
+            "Xodim roli va ruxsatlari o'zgartirildi" if access_changed else "Xodim ma'lumotlari tahrirlandi",
+            AuditCategory.USER,
+            description=description,
+            reference=str(user.pk),
+            direction=user.direction or before_direction,
         )
 
     def perform_destroy(self, instance):
         if instance.pk == self.request.user.pk:
             raise WorkflowError("O'zingizni faolsizlantira olmaysiz.")
+        ensure_can_manage(self.request.user, instance)
         instance.set_access(active=False, blocked=True)
         instance.save(update_fields=["is_active", "deactivated_at"])
         log_action(
@@ -302,7 +406,70 @@ class UserViewSet(viewsets.ModelViewSet):
             AuditCategory.USER,
             description=instance.full_name,
             reference=str(instance.pk),
+            direction=instance.direction,
         )
+
+    @extend_schema(
+        tags=["users"],
+        request=StaffAttachSerializer,
+        responses=UserSerializer,
+        summary="Ro'yxatdagi xodimni telefon raqami orqali o'z kabinetiga biriktirish",
+    )
+    @action(detail=False, methods=["post"], permission_classes=[require(Perm.MANAGE_CABINET)])
+    def attach(self, request):
+        direction = managed_direction(request.user)
+        serializer = StaffAttachSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        target = User.objects.filter(phone=data["phone"]).first()
+        # One answer for "unknown" and "belongs to another cabinet": staff of others is not disclosed.
+        if target is None or target.is_blocked or (target.direction_id and target.direction_id != direction.pk):
+            raise WorkflowError("Bu raqamli bo'sh xodim topilmadi yoki u boshqa kabinetga biriktirilgan.", 404)
+        with transaction.atomic():
+            target.direction = direction
+            changes = {"role": data["role"]} if data.get("role") else {}
+            if changes and not AccessRole.objects.filter(code=data["role"]).exists():
+                raise WorkflowError("Bunday rol mavjud emas.")
+            check_user_change(request.user, changes, target)
+            target.role = changes.get("role", target.role)
+            target.position = data.get("position", target.position)
+            target.save()
+        log_action(
+            request.user,
+            "Xodim kabinetga biriktirildi",
+            AuditCategory.USER,
+            description=target.full_name,
+            reference=str(target.pk),
+            direction=direction,
+        )
+        return Response(UserSerializer(target).data)
+
+    @extend_schema(tags=["users"], request=None, responses={204: None}, summary="Xodimni o'z kabinetidan ajratish")
+    @action(detail=True, methods=["post"], permission_classes=[require(Perm.MANAGE_CABINET)])
+    def detach(self, request, pk=None):
+        target = self.get_object()
+        if target.pk == request.user.pk:
+            raise WorkflowError("O'zingizni kabinetdan ajrata olmaysiz.")
+        direction = managed_direction(request.user)
+        ensure_can_manage(request.user, target)
+        if target.direction_id != direction.pk:
+            raise WorkflowForbidden("Bu xodim sizning kabinetingizga biriktirilmagan.")
+        if target.assigned_tasks.filter(direction=direction).exclude(status__in=["COMPLETED", "CANCELLED"]).exists():
+            raise WorkflowError("Xodimda yakunlanmagan topshiriqlar bor. Avval ularni yakunlang yoki bekor qiling.")
+        with transaction.atomic():
+            target.direction = None
+            target.save(update_fields=["direction"])
+            Mahalla.objects.filter(manager=target, directions=direction).update(manager=None)
+            Organization.objects.filter(head=target, directions=direction).update(head=None)
+        log_action(
+            request.user,
+            "Xodim kabinetdan ajratildi",
+            AuditCategory.USER,
+            description=target.full_name,
+            reference=str(target.pk),
+            direction=direction,
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @extend_schema(
         tags=["users"],
@@ -310,9 +477,10 @@ class UserViewSet(viewsets.ModelViewSet):
         responses={204: OpenApiResponse(description="Parol o'rnatildi")},
         summary="Xodimga parol o'rnatish (admin)",
     )
-    @action(detail=True, methods=["post"], url_path="set-password", permission_classes=[IsAdminRole])
+    @action(detail=True, methods=["post"], url_path="set-password", permission_classes=[require(Perm.MANAGE_USERS)])
     def set_password(self, request, pk=None):
         target = self.get_object()
+        ensure_can_manage(request.user, target)
         serializer = SetPasswordSerializer(data=request.data, context={"target_user": target})
         serializer.is_valid(raise_exception=True)
         target.set_password(serializer.validated_data["password"])
@@ -336,10 +504,92 @@ class UserViewSet(viewsets.ModelViewSet):
     def import_users(self, request):
         serializer = UserImportSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        for item in serializer.validated_data["employees"]:
+            check_user_change(request.user, item)
         with transaction.atomic():
             created = [UserCreateSerializer().create(item) for item in serializer.validated_data["employees"]]
         log_action(request.user, "Xodimlar import qilindi", AuditCategory.USER, description=f"{len(created)} ta xodim")
         return Response(UserSerializer(created, many=True).data, status=status.HTTP_201_CREATED)
+
+
+# ---------------------------------------------------------------------------
+# Roles and permissions
+# ---------------------------------------------------------------------------
+@extend_schema_view(
+    list=extend_schema(tags=["roles"], summary="Rollar va ularning ruxsatlari"),
+    retrieve=extend_schema(tags=["roles"], summary="Rol"),
+    create=extend_schema(tags=["roles"], summary="Yangi rol yaratish"),
+    update=extend_schema(tags=["roles"], summary="Rolni tahrirlash"),
+    partial_update=extend_schema(tags=["roles"], summary="Rolni qisman tahrirlash"),
+    destroy=extend_schema(tags=["roles"], summary="Rolni o'chirish (tizim rollari va band rollar o'chirilmaydi)"),
+)
+class AccessRoleViewSet(viewsets.ModelViewSet):
+    """Dinamik rollar. O'qish — barcha foydalanuvchilar; yozish — MANAGE_ROLES."""
+
+    queryset = AccessRole.objects.all()
+    serializer_class = AccessRoleSerializer
+    permission_classes = [require(Perm.MANAGE_ROLES, read_any=True)]
+    search_fields = ["name", "code"]
+    ordering_fields = ["name", "created_at"]
+
+    def _log(self, action_name, role, description=""):
+        log_action(
+            self.request.user,
+            action_name,
+            AuditCategory.USER,
+            description=description or f"{role.name}: {', '.join(role.permissions) or 'ruxsatsiz'}",
+            reference=role.code,
+        )
+
+    def perform_create(self, serializer):
+        code = slugify(serializer.validated_data["name"]).upper().replace("-", "_")[:50]
+        if not code or AccessRole.objects.filter(code=code).exists():
+            code = f"{code or 'ROLE'}_{uuid.uuid4().hex[:6].upper()}"
+        self._log("Rol yaratildi", serializer.save(code=code))
+
+    def perform_update(self, serializer):
+        role = serializer.instance
+        before = set(role.permissions)
+        permissions_after = serializer.validated_data.get("permissions", role.permissions)
+        check_role_change(self.request.user, role, permissions_after)
+        role = serializer.save()
+        added, removed = sorted(set(role.permissions) - before), sorted(before - set(role.permissions))
+        changes = [f"+{code}" for code in added] + [f"-{code}" for code in removed]
+        self._log("Rol tahrirlandi", role, f"{role.name}: {', '.join(changes)}" if changes else role.name)
+
+    def perform_destroy(self, instance):
+        if instance.is_system:
+            raise WorkflowError("Tizim rolini o'chirib bo'lmaydi.")
+        count = User.objects.filter(role=instance.code).count()
+        if count:
+            raise WorkflowError(f"Rol {count} ta xodimga berilgan. Avval ularga boshqa rol tanlang.", 409)
+        self._log("Rol o'chirildi", instance, instance.name)
+        instance.delete()
+
+
+@extend_schema(tags=["roles"], responses=PermissionGroupSerializer(many=True), summary="Ruxsatlar katalogi")
+class PermissionCatalogueView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        return Response(
+            [
+                {
+                    "group": title,
+                    "permissions": [
+                        {
+                            "code": item.code,
+                            "label": item.label,
+                            "description": item.description,
+                            "sensitive": item.code in SENSITIVE_PERMISSIONS,
+                            "locked_for": [role for role, codes in LOCKED_PERMISSIONS.items() if item.code in codes],
+                        }
+                        for item in items
+                    ],
+                }
+                for title, items in PERMISSION_GROUPS
+            ]
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -359,7 +609,7 @@ class DelegationViewSet(
 
     def get_permissions(self):
         if self.action in {"create", "revoke"}:
-            return [IsAdminRole()]
+            return [require(Perm.MANAGE_DELEGATIONS)()]
         return [permissions.IsAuthenticated()]
 
     def get_queryset(self):
@@ -367,7 +617,7 @@ class DelegationViewSet(
             return Delegation.objects.none()
         qs = Delegation.objects.select_related("owner", "substitute", "created_by")
         user = self.request.user
-        if user.role != Role.ADMIN:
+        if not has_permission(user, Perm.MANAGE_DELEGATIONS):
             qs = qs.filter(Q(owner=user) | Q(substitute=user))
         active = self.request.query_params.get("active")
         if active in {"true", "1"}:
@@ -376,7 +626,10 @@ class DelegationViewSet(
         return qs
 
     def perform_create(self, serializer):
-        delegation = serializer.save(created_by=self.request.user)
+        actor = self.request.user
+        if serializer.validated_data["substitute"].pk == actor.pk and not has_permission(actor, Perm.MANAGE_ROLES):
+            raise WorkflowForbidden("O'zingizga vakolat bera olmaysiz.")
+        delegation = serializer.save(created_by=actor)
         log_action(
             self.request.user,
             "Vakolat berildi",
@@ -426,7 +679,7 @@ class RegistrationRequestViewSet(
     def get_permissions(self):
         if self.action == "create":
             return [IsTelegramBot()]
-        return [IsAdminRole()]
+        return [require(Perm.MANAGE_USERS)()]
 
     def perform_create(self, serializer):
         telegram_id = serializer.validated_data["telegram_id"]
@@ -452,6 +705,7 @@ class RegistrationRequestViewSet(
         serializer = RegistrationApproveSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         employee = serializer.validated_data["employee"]
+        ensure_can_manage(request.user, employee)
         if employee.telegram_id and employee.telegram_id != registration.telegram_id:
             raise WorkflowError("Xodim boshqa Telegram hisobiga bog'langan.")
         if User.objects.filter(telegram_id=registration.telegram_id).exclude(pk=employee.pk).exists():

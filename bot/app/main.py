@@ -11,15 +11,16 @@ from aiogram.types import BotCommand, BotCommandScopeAllPrivateChats, MenuButton
 
 from .api import BackendApi
 from .config import NotConfigured, load_config
-from .handlers import group, private
+from .handlers import create_task, group, private
 
-ALLOWED_UPDATES = ["message", "my_chat_member", "chat_member"]
+ALLOWED_UPDATES = ["message", "callback_query", "my_chat_member", "chat_member"]
 
 
 async def setup_bot(bot: Bot, config) -> None:
     await bot.set_my_commands(
         [
             BotCommand(command="start", description="Boshlash"),
+            BotCommand(command="new", description="Topshiriq yaratish"),
             BotCommand(command="tasks", description="Topshiriqlarim"),
             BotCommand(command="notifications", description="Bildirishnomalar"),
             BotCommand(command="profile", description="Profil"),
@@ -49,7 +50,7 @@ async def main() -> None:
     api = BackendApi(config.backend_url, config.bot_secret)
     bot = Bot(config.token, default=DefaultBotProperties(parse_mode=ParseMode.HTML, link_preview_is_disabled=True))
     dp = Dispatcher(api=api, config=config)
-    dp.include_routers(private.router, group.router)
+    dp.include_routers(private.router, create_task.router, group.router)
 
     me = await bot.get_me()
     logging.info("Bot ishga tushdi: @%s", me.username)

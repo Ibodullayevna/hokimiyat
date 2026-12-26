@@ -1,4 +1,4 @@
-import type { Task } from "../../shared/types/domain";
+import { EXECUTION_STATUSES, type Task } from "../../shared/types/domain";
 import { getCurrentDelay } from "../tasks/task.metrics";
 
 export function tashkentDate(value: string | number | Date) {
@@ -29,7 +29,7 @@ export function calculateMetrics(tasks: Task[]) {
   );
 
   const execution = active.filter((task) =>
-    ["NEW", "IN_PROGRESS", "RETURNED"].includes(task.status),
+    ["NEW", ...EXECUTION_STATUSES].includes(task.status),
   );
 
   const overdue = active.filter(

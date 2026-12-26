@@ -2,7 +2,7 @@ from datetime import date
 
 from rest_framework import serializers
 
-from .models import PlatformSettings
+from .models import Deployment, PlatformSettings
 
 
 class PlatformSettingsSerializer(serializers.ModelSerializer):
@@ -28,3 +28,35 @@ class PlatformSettingsSerializer(serializers.ModelSerializer):
 
     def validate_holidays(self, value: list[date]):
         return sorted({day.isoformat() for day in value})
+
+
+class DeploymentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Deployment
+        fields = ["id", "version", "commit", "built_at", "deployed_at"]
+        read_only_fields = fields
+
+
+class SystemCountsSerializer(serializers.Serializer):
+    users = serializers.IntegerField()
+    directions = serializers.IntegerField()
+    tasks = serializers.IntegerField()
+    documents = serializers.IntegerField()
+
+
+class SystemInfoSerializer(serializers.Serializer):
+    version = serializers.CharField()
+    commit = serializers.CharField(allow_blank=True)
+    built_at = serializers.DateTimeField(allow_null=True, help_text="Docker image yig'ilgan vaqt")
+    deployed_at = serializers.DateTimeField(allow_null=True, help_text="Joriy versiya serverga yuklangan vaqt")
+    started_at = serializers.DateTimeField(help_text="Server oxirgi marta ishga tushgan vaqt")
+    uptime_seconds = serializers.IntegerField()
+    server_time = serializers.DateTimeField()
+    timezone = serializers.CharField()
+    environment = serializers.CharField()
+    python_version = serializers.CharField()
+    django_version = serializers.CharField()
+    database = serializers.CharField()
+    database_version = serializers.CharField()
+    counts = SystemCountsSerializer()
+    deployments = DeploymentSerializer(many=True)

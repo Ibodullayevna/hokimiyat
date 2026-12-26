@@ -25,26 +25,35 @@ from apps.core.exceptions import WorkflowError, WorkflowForbidden
 from apps.core.models import PlatformSettings
 from apps.core.permissions import Perm, Role, has_permission
 from apps.core.utils import next_working_day
+from apps.organization.models import Direction, Mahalla, Organization, TelegramGroup
 
 from .models import (
     CLOSED_STATUSES,
     EXECUTION_STATUSES,
+    OPEN_SUBMISSIONS,
+    REVIEW_STATUSES,
     DocumentChannel,
     DocumentRequirement,
     ExtensionRequest,
     ExtensionStatus,
     InboxDocument,
+    ReviewDecision,
+    ReviewMode,
     ScanStatus,
     Signature,
+    Submission,
     Task,
+    TaskBatch,
     TaskComment,
+    TaskCriterion,
     TaskDelay,
     TaskDocument,
     TaskStatus,
     TimelineEvent,
 )
 
-ALLOWED_EXTENSIONS = {"pdf", "docx", "xlsx", "jpg", "jpeg", "png", "heic"}
+ALLOWED_EXTENSIONS = {"pdf", "docx", "xlsx", "jpg", "jpeg", "png", "heic", "mp4", "mov"}
+MAX_BATCH_TARGETS = 200
 
 
 # ---------------------------------------------------------------------------
@@ -81,20 +90,24 @@ def principals_for(user: User) -> list[User]:
     return [user, *owners]
 
 
-def _principal_visibility(principal: User) -> Q | None:
+def principal_visibility(principal: User) -> Q | None:
     """Q filter of tasks visible to ``principal``; ``None`` means all tasks."""
-    if principal.role == Role.ADMIN:
-        return Q(pk__in=[])
-    if principal.role == Role.DEPUTY:
-        return Q(direction_id=principal.direction_id)
-    if principal.role == Role.EXECUTOR:
-        return Q(executor_id=principal.pk)
-    return None
+    if has_permission(principal, Perm.VIEW_ALL_TASKS):
+        return None
+    query = Q(executor_id=principal.pk) | Q(creator_id=principal.pk)
+    if principal.direction_id and has_permission(principal, Perm.VIEW_DIRECTION_TASKS):
+        query |= Q(direction_id=principal.direction_id)
+    if (principal.mahalla_id or principal.organization_id) and has_permission(principal, Perm.VIEW_UNIT_TASKS):
+        if principal.mahalla_id:
+            query |= Q(mahalla_id=principal.mahalla_id)
+        if principal.organization_id:
+            query |= Q(organization_id=principal.organization_id)
+    return query
 
 
 def _group_member_clause(user: User) -> Q | None:
     """Tasks posted to active Telegram groups the user is a member of."""
-    if not user.telegram_id or user.role == Role.ADMIN:
+    if not user.telegram_id:
         return None
     from apps.bot.models import TelegramGroupMember
     from apps.organization.models import TelegramGroup
@@ -109,7 +122,7 @@ def visible_tasks(user: User, *, include_groups: bool = False) -> QuerySet[Task]
     """Tasks the user may read. ``include_groups`` adds tasks of the user's Telegram groups."""
     query = Q(pk__in=[])
     for principal in principals_for(user):
-        clause = _principal_visibility(principal)
+        clause = principal_visibility(principal)
         if clause is None:
             return Task.objects.all()
         query |= clause
@@ -120,19 +133,43 @@ def visible_tasks(user: User, *, include_groups: bool = False) -> QuerySet[Task]
     return Task.objects.filter(query)
 
 
+def supervised_tasks(user: User) -> QuerySet[Task]:
+    """Visible tasks of whole cabinets, plus the user's own orders: without tasks seen only as an executor."""
+    query = Q(creator=user)
+    for principal in principals_for(user):
+        if has_permission(principal, Perm.VIEW_ALL_TASKS):
+            return Task.objects.all()
+        if principal.direction_id and has_permission(principal, Perm.VIEW_DIRECTION_TASKS):
+            query |= Q(direction_id=principal.direction_id)
+    return Task.objects.filter(query)
+
+
 def is_group_member(user: User, task: Task) -> bool:
     clause = _group_member_clause(user)
     return bool(task.group_id) and clause is not None and Task.objects.filter(clause, pk=task.pk).exists()
 
 
 def can_view(task: Task, principal: User) -> bool:
-    if principal.role == Role.ADMIN:
-        return False
-    if principal.role == Role.DEPUTY:
-        return task.direction_id == principal.direction_id
-    if principal.role == Role.EXECUTOR:
-        return task.executor_id == principal.pk
-    return True
+    if has_permission(principal, Perm.VIEW_ALL_TASKS) or principal.pk in {task.executor_id, task.creator_id}:
+        return True
+    if principal.direction_id is not None and task.direction_id == principal.direction_id:
+        if has_permission(principal, Perm.VIEW_DIRECTION_TASKS):
+            return True
+    own_unit = (principal.mahalla_id is not None and task.mahalla_id == principal.mahalla_id) or (
+        principal.organization_id is not None and task.organization_id == principal.organization_id
+    )
+    return own_unit and has_permission(principal, Perm.VIEW_UNIT_TASKS)
+
+
+def _is_executor(principal: User, task: Task, permission: str) -> bool:
+    return task.executor_id == principal.pk and has_permission(principal, permission)
+
+
+def _may_review(principal: User, task: Task) -> bool:
+    """May ``principal`` sign the task at its current stage?"""
+    if task.status == TaskStatus.DEPUTY_REVIEW:
+        return has_permission(principal, Perm.FIRST_SIGN)
+    return task.status == TaskStatus.FINAL_REVIEW and has_permission(principal, Perm.FINAL_SIGN)
 
 
 def resolve_actor(user: User, task: Task | None, allowed: Callable[[User], bool], message: str) -> Actor:
@@ -206,6 +243,8 @@ def current_delay(task: Task) -> TaskDelay | None:
         )
     if task.status == TaskStatus.FINAL_REVIEW:
         return TaskDelay(task=task, stage=TaskDelay.Stage.FINAL, responsible_name="Yakuniy imzochi", minutes=minutes)
+    if task.status in REVIEW_STATUSES:
+        return TaskDelay(task=task, stage=TaskDelay.Stage.REVIEW, responsible_name="Tekshiruvchi", minutes=minutes)
     return TaskDelay(
         task=task,
         stage=TaskDelay.Stage.ACCEPTANCE if task.status == TaskStatus.NEW else TaskDelay.Stage.EXECUTION,
@@ -271,52 +310,207 @@ def _validate_upload(file) -> tuple[str, str]:
 # ---------------------------------------------------------------------------
 # Task lifecycle
 # ---------------------------------------------------------------------------
-def create_task(user: User, data: dict) -> Task:
+def creatable_directions(user: User) -> QuerySet[Direction]:
+    """Directions in which ``user`` may create tasks, including through delegated authority."""
+    query = Q(pk__in=[])
+    for principal in principals_for(user):
+        if not has_permission(principal, Perm.CREATE_TASK):
+            continue
+        if has_permission(principal, Perm.VIEW_ALL_TASKS):
+            return Direction.objects.all()
+        query |= Q(pk=principal.direction_id)
+    return Direction.objects.filter(query)
+
+
+def default_review_mode() -> str:
+    from apps.ai.models import AISettings
+
+    return ReviewMode.AI if AISettings.load().enabled else ReviewMode.SIGNATURE
+
+
+def _creator(user: User, direction: Direction) -> Actor:
+    resolve_actor(user, None, lambda p: has_permission(p, Perm.CREATE_TASK), "Topshiriq yaratishga ruxsat yo'q.")
     actor = resolve_actor(
-        user, None, lambda p: has_permission(p, Perm.CREATE_TASK), "Topshiriq yaratishga ruxsat yo'q."
+        user,
+        None,
+        lambda p: (
+            has_permission(p, Perm.CREATE_TASK)
+            and (has_permission(p, Perm.VIEW_ALL_TASKS) or p.direction_id == direction.pk)
+        ),
+        "Faqat o'z yo'nalishingizga topshiriq bering.",
     )
+    return actor
+
+
+def serves_direction(executor: User, direction: Direction) -> bool:
+    """May ``executor`` receive tasks of this cabinet: own staff, or head of an attached mahalla/organization."""
+    return (
+        executor.direction_id == direction.pk
+        or Mahalla.objects.filter(manager=executor, directions=direction).exists()
+        or Organization.objects.filter(head=executor, directions=direction).exists()
+    )
+
+
+def _check_target(actor: Actor, direction: Direction, executor: User, *, mahalla, organization, group) -> None:
+    if not executor.is_active or not has_permission(executor, Perm.ACCEPT_TASK):
+        raise WorkflowError("Ijrochi sifatida faol ijrochini tanlang.")
+    if group is not None and group.direction_id and group.direction_id != direction.pk:
+        raise WorkflowError("Guruh tanlangan yo'nalishga tegishli emas.")
+    if has_permission(actor.principal, Perm.VIEW_ALL_TASKS):
+        return
+    # A cabinet works only with its own staff, mahallas, organizations and groups.
+    if not serves_direction(executor, direction):
+        raise WorkflowForbidden("Ijrochi sizning kabinetingizga biriktirilmagan.")
+    if mahalla and mahalla.pk != executor.mahalla_id and not mahalla.directions.filter(pk=direction.pk).exists():
+        raise WorkflowForbidden("Mahalla sizning kabinetingizga biriktirilmagan.")
+    if (
+        organization
+        and organization.pk != executor.organization_id
+        and not organization.directions.filter(pk=direction.pk).exists()
+    ):
+        raise WorkflowForbidden("Tashkilot sizning kabinetingizga biriktirilmagan.")
+    if group is not None and group.direction_id != direction.pk:
+        raise WorkflowForbidden("Guruh sizning kabinetingizga biriktirilmagan.")
+
+
+def _new_task(actor: Actor, data: dict, sequence: int, *, executor, mahalla, organization, group, batch, channel):
+    """Insert one task with its criteria (the caller owns the transaction and has checked the target)."""
+    review_mode = data.get("review_mode") or default_review_mode()
+    task = Task.objects.create(
+        sequence=sequence,
+        number=f"T-{sequence:05d}",
+        title=data["title"].strip(),
+        description=data["description"].strip(),
+        creator=actor.user,
+        executor=executor,
+        direction=data["direction"],
+        mahalla=mahalla,
+        organization=organization,
+        batch=batch,
+        group=group,
+        requirement=data["requirement"],
+        review_mode=review_mode,
+        is_confidential=bool(data.get("is_confidential")),
+        due_at=data["due_at"],
+        original_due_at=data["due_at"],
+        stage_due_at=_now() + timedelta(days=1),
+        is_mayor_task=actor.role == Role.MAYOR,
+    )
+    criteria = data.get("criteria") or []
+    if not criteria and review_mode == ReviewMode.AI:
+        criteria = [{"text": "Topshiriq matnidagi ish to'liq bajarilgani hisobotdagi dalillardan aniq ko'rinadi."}]
+    TaskCriterion.objects.bulk_create(
+        TaskCriterion(
+            task=task,
+            position=position,
+            text=item["text"].strip(),
+            evidence=item.get("evidence") or TaskCriterion.Evidence.ANY,
+            min_files=item.get("min_files") or 1,
+        )
+        for position, item in enumerate(criteria, start=1)
+    )
+    record_event(task, actor, "Topshiriq yaratildi", to_status=TaskStatus.NEW, channel=channel)
+    emit("created", task.pk)
+    return task
+
+
+def _next_sequence(model) -> int:
+    return (model.objects.aggregate(m=Max("sequence"))["m"] or 0) + 1
+
+
+def create_task(user: User, data: dict, *, channel: str = "WEB") -> Task:
     direction = data["direction"]
-    if actor.role == Role.DEPUTY and direction.pk != actor.principal.direction_id:
-        raise WorkflowForbidden("Faqat o'z yo'nalishingizga topshiriq bering.")
+    actor = _creator(user, direction)
     if data["due_at"] <= _now():
         raise WorkflowError("Kelajakdagi ijro muddatini tanlang.")
     executor: User = data["executor"]
-    if executor.role != Role.EXECUTOR or not executor.is_active:
-        raise WorkflowError("Ijrochi sifatida faol ijrochini tanlang.")
+    organization = data.get("organization") or (None if data.get("mahalla") else executor.organization)
+    mahalla = data.get("mahalla") or (None if data.get("organization") else executor.mahalla)
     group = data.get("group")
-    if group is not None and group.direction_id and group.direction_id != direction.pk:
-        raise WorkflowError("Guruh tanlangan yo'nalishga tegishli emas.")
+    _check_target(actor, direction, executor, mahalla=mahalla, organization=organization, group=group)
 
     for _attempt in range(5):
         try:
             with transaction.atomic():
-                sequence = (Task.objects.aggregate(m=Max("sequence"))["m"] or 0) + 1
-                task = Task.objects.create(
-                    sequence=sequence,
-                    number=f"T-{sequence:05d}",
+                return _new_task(
+                    actor,
+                    data,
+                    _next_sequence(Task),
+                    executor=executor,
+                    mahalla=mahalla,
+                    organization=organization,
+                    group=group,
+                    batch=None,
+                    channel=channel,
+                )
+        except IntegrityError:
+            continue
+    raise WorkflowError("Topshiriq raqamini yaratib bo'lmadi, qayta urinib ko'ring.")
+
+
+def _unit_group(direction: Direction, *, mahalla=None, organization=None) -> TelegramGroup | None:
+    """The active Telegram group of this mahalla/organization within the cabinet."""
+    groups = TelegramGroup.objects.filter(status=TelegramGroup.Status.ACTIVE, direction=direction)
+    if mahalla:
+        return groups.filter(mahalla=mahalla).first()
+    return groups.filter(organization=organization).first()
+
+
+def create_batch(user: User, data: dict) -> TaskBatch:
+    """Send one order to many mahallas and organizations: each gets a separate task."""
+    direction = data["direction"]
+    actor = _creator(user, direction)
+    if data["due_at"] <= _now():
+        raise WorkflowError("Kelajakdagi ijro muddatini tanlang.")
+    data = {**data, "review_mode": data.get("review_mode") or default_review_mode()}
+    mahallas = list(dict.fromkeys(data.get("mahallas") or []))
+    organizations = list(dict.fromkeys(data.get("organizations") or []))
+    if not mahallas and not organizations:
+        raise WorkflowError("Kamida bitta mahalla yoki tashkilotni tanlang.")
+    if len(mahallas) + len(organizations) > MAX_BATCH_TARGETS:
+        raise WorkflowError(f"Bitta topshiriq {MAX_BATCH_TARGETS} tadan ko'p joyga yuborilmaydi.")
+
+    targets = [(m, None, m.manager) for m in mahallas] + [(None, o, o.head) for o in organizations]
+    # Never drop a target silently: the creator must first appoint someone responsible.
+    missing = [
+        str(mahalla or organization)
+        for mahalla, organization, head in targets
+        if head is None or not head.is_active or not has_permission(head, Perm.ACCEPT_TASK)
+    ]
+    if missing:
+        raise WorkflowError(f"Faol mas'uli yo'q: {', '.join(missing)}. Avval rais yoki rahbarni biriktiring.")
+    plan = []
+    for mahalla, organization, head in targets:
+        group = _unit_group(direction, mahalla=mahalla, organization=organization) or data.get("group")
+        _check_target(actor, direction, head, mahalla=mahalla, organization=organization, group=group)
+        plan.append({"executor": head, "mahalla": mahalla, "organization": organization, "group": group})
+
+    for _attempt in range(5):
+        try:
+            with transaction.atomic():
+                number = _next_sequence(TaskBatch)
+                batch = TaskBatch.objects.create(
+                    sequence=number,
+                    number=f"U-{number:05d}",
                     title=data["title"].strip(),
                     description=data["description"].strip(),
                     creator=user,
-                    executor=executor,
                     direction=direction,
-                    mahalla=data.get("mahalla") or executor.mahalla,
-                    group=group,
-                    requirement=data["requirement"],
                     due_at=data["due_at"],
-                    original_due_at=data["due_at"],
-                    stage_due_at=_now() + timedelta(days=1),
-                    is_mayor_task=actor.role == Role.MAYOR,
                 )
-                record_event(task, actor, "Topshiriq yaratildi", to_status=TaskStatus.NEW)
-                emit("created", task.pk)
-                return task
+                sequence = _next_sequence(Task)
+                for offset, target in enumerate(plan):
+                    _new_task(actor, data, sequence + offset, batch=batch, channel="WEB", **target)
+                return batch
         except IntegrityError:
             continue
     raise WorkflowError("Topshiriq raqamini yaratib bo'lmadi, qayta urinib ko'ring.")
 
 
 def accept_task(user: User, task: Task) -> Task:
-    actor = resolve_actor(user, task, lambda p: p.role == Role.EXECUTOR, "Topshiriqni qabul qilish mumkin emas.")
+    actor = resolve_actor(
+        user, task, lambda p: _is_executor(p, task, Perm.ACCEPT_TASK), "Topshiriqni qabul qilish mumkin emas."
+    )
 
     def mutate(t: Task):
         if t.status != TaskStatus.NEW:
@@ -329,8 +523,14 @@ def accept_task(user: User, task: Task) -> Task:
     return _transition(task, mutate)
 
 
-def submit_report(user: User, task: Task, report_text: str) -> Task:
-    actor = resolve_actor(user, task, lambda p: p.role == Role.EXECUTOR, "Hisobotni topshirish mumkin emas.")
+def submit_report(user: User, task: Task, report_text: str, *, channel: str = DocumentChannel.WEB) -> Task:
+    if task.review_mode == ReviewMode.AI:
+        from . import review
+
+        return review.submit(user, task, report_text, channel=channel)
+    actor = resolve_actor(
+        user, task, lambda p: _is_executor(p, task, Perm.SUBMIT_REPORT), "Hisobotni topshirish mumkin emas."
+    )
 
     def mutate(t: Task):
         if t.status not in EXECUTION_STATUSES:
@@ -368,6 +568,12 @@ def _add_document(
     """Attach a document (the caller holds the task lock) and reset signatures if needed."""
     if task.status in {TaskStatus.NEW, TaskStatus.CANCELLED}:
         raise WorkflowError("Bu holatda hujjat yuklab bo'lmaydi.")
+    if task.review_mode == ReviewMode.AI:
+        # The reviewed set of files must not change under the reviewer or after approval.
+        if task.status in REVIEW_STATUSES:
+            raise WorkflowError("Hisobot tekshirilmoqda. Natija chiqqach, yangi fayl yuborishingiz mumkin.")
+        if task.status == TaskStatus.COMPLETED:
+            raise WorkflowError("Topshiriq tasdiqlangan, yangi fayl qabul qilinmaydi.")
 
     version = (task.documents.filter(name=name).aggregate(m=Max("version"))["m"] or 0) + 1
     document = TaskDocument(
@@ -468,6 +674,68 @@ def upload_document(
     return document
 
 
+def start_from_telegram(task: Task, actor: Actor | None) -> None:
+    """In the AI flow the first material sent to the group also accepts the task."""
+    if task.review_mode == ReviewMode.AI and task.status == TaskStatus.NEW:
+        task.status = TaskStatus.IN_PROGRESS
+        task.stage_due_at = task.due_at
+        record_event(
+            task,
+            actor,
+            "Topshiriq ijroga olindi (Telegram)",
+            from_status=TaskStatus.NEW,
+            to_status=task.status,
+            channel=DocumentChannel.TELEGRAM,
+        )
+
+
+def schedule_auto_submit(task: Task) -> None:
+    """Send the report by itself a few minutes after the last Telegram file."""
+    from apps.ai.models import AISettings
+
+    if task.review_mode != ReviewMode.AI:
+        return
+    minutes = AISettings.load().auto_submit_minutes
+    task.auto_submit_at = _now() + timedelta(minutes=minutes) if minutes and has_valid_report(task) else None
+
+
+def _telegram_actor(sender_telegram_id: str) -> Actor | None:
+    sender = User.objects.filter(telegram_id=sender_telegram_id, is_active=True).first() if sender_telegram_id else None
+    return Actor(user=sender, principal=sender) if sender else None
+
+
+def _check_group(task: Task, chat_id: str) -> None:
+    if not task.group_id or str(task.group.telegram_id) != str(chat_id):
+        raise WorkflowError("Bu guruh topshiriqqa biriktirilmagan.")
+
+
+def add_group_text(task: Task, text: str, *, chat_id: str, sender_telegram_id: str) -> Task:
+    """A text reply to the task message becomes part of the report text."""
+    _check_group(task, chat_id)
+    if task.review_mode != ReviewMode.AI:
+        raise WorkflowError("Bu topshiriqning matnli hisobotini ilova orqali topshiring.")
+    actor = _telegram_actor(sender_telegram_id)
+
+    def mutate(t: Task):
+        if t.status not in {TaskStatus.NEW, *EXECUTION_STATUSES}:
+            raise WorkflowError("Topshiriq hozir hisobot qabul qilmaydi.")
+        start_from_telegram(t, actor)
+        # No automatic sending here: a short reply is often just talk, so the button decides.
+        t.report_text = f"{t.report_text}\n{text.strip()}".strip()
+
+    return _transition(task, mutate)
+
+
+def attach_from_group(item: InboxDocument, task: Task, *, sender_telegram_id: str) -> TaskDocument:
+    """The sender chose the task for a file that arrived without one."""
+    if task.requirement in {DocumentRequirement.LIVE_PHOTO, DocumentRequirement.TEXT_ONLY}:
+        raise WorkflowError("Bu topshiriq uchun oddiy fayl qabul qilinmaydi. Ilova orqali yuboring.")
+    if task.status in CLOSED_STATUSES or item.group_id != task.group_id:
+        raise WorkflowError("Topshiriqqa biriktirish imkoni mavjud emas.")
+    actor = _telegram_actor(sender_telegram_id)
+    return _attach_inbox(item, task, actor=actor, attached_by=actor.user if actor else None)
+
+
 def upload_group_document(
     task: Task,
     file,
@@ -503,6 +771,7 @@ def upload_group_document(
         locked = _lock(task)
         before_status, before_stage_due = locked.status, locked.stage_due_at
         delay = current_delay(locked)
+        start_from_telegram(locked, actor)
         document = _add_document(
             locked,
             actor,
@@ -514,6 +783,7 @@ def upload_group_document(
             channel=DocumentChannel.TELEGRAM,
             uploaded_by_name=display_name,
         )
+        schedule_auto_submit(locked)
         _save_with_delay(locked, before_status, before_stage_due, delay)
         if not sender or sender.pk != locked.executor_id:
             emit(
@@ -551,18 +821,14 @@ def _signature(task: Task, actor: Actor, stage: str, signed_at: datetime | None 
 
 
 def sign_task(user: User, task: Task) -> Task:
-    def allowed(p: User) -> bool:
-        return (p.role == Role.DEPUTY and task.status == TaskStatus.DEPUTY_REVIEW) or (
-            p.role == Role.FINAL_SIGNER and task.status == TaskStatus.FINAL_REVIEW
-        )
-
-    actor = resolve_actor(user, task, allowed, "Ushbu bosqichda imzolashga ruxsat yo'q.")
+    actor = resolve_actor(user, task, lambda p: _may_review(p, task), "Ushbu bosqichda imzolashga ruxsat yo'q.")
 
     def mutate(t: Task):
-        first = actor.role == Role.DEPUTY and t.status == TaskStatus.DEPUTY_REVIEW
-        final = actor.role == Role.FINAL_SIGNER and t.status == TaskStatus.FINAL_REVIEW
-        if not (first or final):
+        # The locked row may have moved to another stage since the actor was resolved.
+        if t.status != task.status:
             raise WorkflowError("Ushbu bosqichda imzolashga ruxsat yo'q.")
+        first = t.status == TaskStatus.DEPUTY_REVIEW
+        final = not first
         if not has_valid_report(t):
             raise WorkflowError("Hisobot talabga mos emas.")
         if final and not any(s.stage == Signature.Stage.DEPUTY for s in t.current_signatures()):
@@ -578,6 +844,7 @@ def sign_task(user: User, task: Task) -> Task:
             t.status = TaskStatus.COMPLETED
             t.stage_due_at = _now()
             t.completed_at = _now()
+            _archive(t, actor)
         record_event(
             t,
             actor,
@@ -591,8 +858,18 @@ def sign_task(user: User, task: Task) -> Task:
     return _transition(task, mutate)
 
 
+def _archive(task: Task, actor: Actor) -> None:
+    from .archive import archive_task
+
+    archive_task(
+        task, approver=actor.user, approver_name=actor.display_name, source=ReviewDecision.Source.HUMAN, summary=""
+    )
+
+
 def bulk_sign(user: User, task_ids: Iterable) -> list[Task]:
-    actor = resolve_actor(user, None, lambda p: p.role == Role.FINAL_SIGNER, "Ommaviy imzolashga ruxsat mavjud emas.")
+    actor = resolve_actor(
+        user, None, lambda p: has_permission(p, Perm.FINAL_SIGN), "Ommaviy imzolashga ruxsat mavjud emas."
+    )
     unique_ids = list(dict.fromkeys(str(i) for i in task_ids))
     if not unique_ids:
         raise WorkflowError("Topshiriqlarni tanlang.")
@@ -625,6 +902,7 @@ def bulk_sign(user: User, task_ids: Iterable) -> list[Task]:
             task.save()
             if delay:
                 delay.save()
+            _archive(task, actor)
             record_event(
                 task,
                 actor,
@@ -641,16 +919,14 @@ def return_task(user: User, task: Task, reason: str) -> Task:
     reason = (reason or "").strip()
 
     def allowed(p: User) -> bool:
-        return (p.role == Role.DEPUTY and task.status == TaskStatus.DEPUTY_REVIEW) or (
-            p.role == Role.FINAL_SIGNER and task.status == TaskStatus.FINAL_REVIEW
-        )
+        return has_permission(p, Perm.RETURN_TASK) and _may_review(p, task)
 
     actor = resolve_actor(user, task, allowed, "Ushbu bosqichda qaytarishga ruxsat yo'q.")
     if not reason:
         raise WorkflowError("Qaytarish sababini kiriting.")
 
     def mutate(t: Task):
-        if t.status not in {TaskStatus.DEPUTY_REVIEW, TaskStatus.FINAL_REVIEW}:
+        if t.status != task.status:
             raise WorkflowError("Ushbu bosqichda qaytarishga ruxsat yo'q.")
         previous = t.status
         due_at = max(t.original_due_at, t.due_at, next_working_day())
@@ -679,6 +955,8 @@ def cancel_task(user: User, task: Task, reason: str) -> Task:
         previous = t.status
         t.status = TaskStatus.CANCELLED
         t.cancellation_reason = reason
+        t.auto_submit_at = None
+        t.submissions.filter(status__in=OPEN_SUBMISSIONS).update(status=Submission.Status.CANCELLED, decided_at=_now())
         record_event(t, actor, "Topshiriq bekor qilindi", from_status=previous, to_status=t.status, reason=reason)
         emit("cancelled", t.pk, actor_id=user.pk)
 
@@ -701,7 +979,7 @@ def change_deadline(user: User, task: Task, due_at: datetime, reason: str) -> Ta
     actor = resolve_actor(
         user, task, lambda p: has_permission(p, Perm.CHANGE_DEADLINE), "Muddatni o'zgartirishga ruxsat yo'q."
     )
-    if actor.role == Role.FINAL_SIGNER and not reason:
+    if actor.role != Role.MAYOR and not reason:
         raise WorkflowError("Muddatni o'zgartirish sababini kiriting.")
     if due_at <= _now():
         raise WorkflowError("Kelajakdagi muddatni tanlang.")
@@ -730,9 +1008,13 @@ def change_deadline(user: User, task: Task, due_at: datetime, reason: str) -> Ta
 # ---------------------------------------------------------------------------
 def create_extension(user: User, task: Task, requested_due_at: datetime, reason: str) -> ExtensionRequest:
     reason = (reason or "").strip()
-    actor = resolve_actor(
-        user, task, lambda p: p.role in {Role.EXECUTOR, Role.DEPUTY}, "So'rov yuborish huquqi mavjud emas."
-    )
+
+    def allowed(p: User) -> bool:
+        return has_permission(p, Perm.REQUEST_EXTENSION) and (
+            p.pk == task.executor_id or has_permission(p, Perm.REVIEW_EXTENSION)
+        )
+
+    actor = resolve_actor(user, task, allowed, "So'rov yuborish huquqi mavjud emas.")
     if task.status not in EXECUTION_STATUSES:
         raise WorkflowError("Faqat ijrodagi topshiriq uchun so'rov yuboriladi.")
     if not reason:
@@ -746,7 +1028,8 @@ def create_extension(user: User, task: Task, requested_due_at: datetime, reason:
             status__in=[ExtensionStatus.DEPUTY_REVIEW, ExtensionStatus.FINAL_REVIEW]
         ).exists():
             raise WorkflowError("Ushbu topshiriq bo'yicha faol so'rov mavjud.")
-        by_deputy = actor.role == Role.DEPUTY
+        # A reviewer asking for the executor has already given their opinion.
+        by_deputy = actor.principal.pk != task.executor_id
         request = ExtensionRequest.objects.create(
             task=task,
             requested_by=user,
@@ -768,7 +1051,9 @@ def create_extension(user: User, task: Task, requested_due_at: datetime, reason:
 def add_extension_opinion(user: User, request: ExtensionRequest, opinion: str) -> ExtensionRequest:
     opinion = (opinion or "").strip()
     task = request.task
-    actor = resolve_actor(user, task, lambda p: p.role == Role.DEPUTY, "Ushbu amal uchun ruxsat mavjud emas.")
+    actor = resolve_actor(
+        user, task, lambda p: has_permission(p, Perm.REVIEW_EXTENSION), "Ushbu amal uchun ruxsat mavjud emas."
+    )
     if request.status != ExtensionStatus.DEPUTY_REVIEW:
         raise WorkflowError("So'rov o'rinbosar bosqichida emas.")
     if not opinion:
@@ -788,7 +1073,9 @@ def add_extension_opinion(user: User, request: ExtensionRequest, opinion: str) -
 def decide_extension(user: User, request: ExtensionRequest, approved: bool, reason: str) -> ExtensionRequest:
     reason = (reason or "").strip()
     task = request.task
-    actor = resolve_actor(user, task, lambda p: p.role == Role.FINAL_SIGNER, "Qaror qabul qilish huquqi mavjud emas.")
+    actor = resolve_actor(
+        user, task, lambda p: has_permission(p, Perm.APPROVE_EXTENSION), "Qaror qabul qilish huquqi mavjud emas."
+    )
     if request.status != ExtensionStatus.FINAL_REVIEW:
         raise WorkflowError("So'rov yakuniy qaror bosqichida emas.")
     if not reason:
@@ -833,18 +1120,37 @@ def decide_extension(user: User, request: ExtensionRequest, approved: bool, reas
 # ---------------------------------------------------------------------------
 # Unclassified (Telegram) inbox
 # ---------------------------------------------------------------------------
+def _reads_inbox(principal: User, direction_id) -> bool:
+    if not has_permission(principal, Perm.CLASSIFY_DOCUMENTS):
+        return False
+    return has_permission(principal, Perm.VIEW_ALL_TASKS) or (
+        direction_id is not None and principal.direction_id == direction_id
+    )
+
+
 def inbox_for(user: User) -> QuerySet[InboxDocument]:
     qs = InboxDocument.objects.select_related("group", "direction")
     query = Q(pk__in=[])
     for principal in principals_for(user):
-        if principal.role == Role.FINAL_SIGNER:
+        if _reads_inbox(principal, None):
             return qs
-        if principal.role == Role.DEPUTY:
+        if _reads_inbox(principal, principal.direction_id):
             query |= Q(direction_id=principal.direction_id)
     return qs.filter(query)
 
 
-def receive_inbox_document(file, *, sender_name: str, sender_telegram_id: str, direction, group=None):
+def receive_inbox_document(
+    file,
+    *,
+    sender_name: str,
+    sender_telegram_id: str,
+    direction,
+    group=None,
+    chat_id: str = "",
+    message_id: int | None = None,
+    media_group_id: str = "",
+    caption: str = "",
+):
     name, mime_type = _validate_upload(file)
     document = InboxDocument(
         name=name,
@@ -855,6 +1161,10 @@ def receive_inbox_document(file, *, sender_name: str, sender_telegram_id: str, d
         sender_telegram_id=sender_telegram_id or "",
         direction=direction,
         group=group,
+        telegram_chat_id=chat_id,
+        telegram_message_id=message_id,
+        media_group_id=media_group_id,
+        caption=caption,
     )
     document.file.save(name, file, save=False)
     document.save()
@@ -862,11 +1172,9 @@ def receive_inbox_document(file, *, sender_name: str, sender_telegram_id: str, d
 
 
 def attach_inbox_document(user: User, item: InboxDocument, task: Task) -> TaskDocument:
-    def allowed(p: User) -> bool:
-        reads_inbox = p.role == Role.FINAL_SIGNER or (p.role == Role.DEPUTY and p.direction_id == item.direction_id)
-        return reads_inbox and has_permission(p, Perm.CLASSIFY_DOCUMENTS)
-
-    actor = resolve_actor(user, task, allowed, "Topshiriqqa biriktirish imkoni mavjud emas.")
+    actor = resolve_actor(
+        user, task, lambda p: _reads_inbox(p, item.direction_id), "Topshiriqqa biriktirish imkoni mavjud emas."
+    )
     if (
         task.direction_id != item.direction_id
         or task.status in CLOSED_STATUSES
@@ -874,6 +1182,10 @@ def attach_inbox_document(user: User, item: InboxDocument, task: Task) -> TaskDo
     ):
         raise WorkflowError("Topshiriqqa biriktirish imkoni mavjud emas.")
 
+    return _attach_inbox(item, task, actor=actor, attached_by=user)
+
+
+def _attach_inbox(item: InboxDocument, task: Task, *, actor: Actor | None, attached_by: User | None) -> TaskDocument:
     with transaction.atomic():
         item = InboxDocument.objects.select_for_update().get(pk=item.pk)
         if item.attached_task_id:
@@ -881,6 +1193,8 @@ def attach_inbox_document(user: User, item: InboxDocument, task: Task) -> TaskDo
         locked = _lock(task)
         before_status, before_stage_due = locked.status, locked.stage_due_at
         delay = current_delay(locked)
+        if item.telegram_message_id:
+            start_from_telegram(locked, actor)
         with item.file.open("rb") as source:
             document = _add_document(
                 locked,
@@ -894,9 +1208,12 @@ def attach_inbox_document(user: User, item: InboxDocument, task: Task) -> TaskDo
                 uploaded_by_name=item.sender_name,
                 uploaded_at=item.received_at,
             )
+        if item.telegram_message_id:
+            schedule_auto_submit(locked)
         _save_with_delay(locked, before_status, before_stage_due, delay)
+        item.telegram_messages.update(task=locked, document=document)
         item.attached_task = locked
-        item.attached_by = user
+        item.attached_by = attached_by
         item.attached_at = _now()
         item.save()
     return document

@@ -103,9 +103,18 @@ class UserManagementTests(APITestBase):
         self.assertIn(str(self.executor.pk), ids)
         self.assertNotIn(str(self.other_executor.pk), ids)
 
-    def test_deputy_cannot_create_users(self):
+    def test_deputy_adds_staff_only_to_own_cabinet(self):
         self.auth(self.deputy)
-        response = self.client.post("/api/v1/users/", {"username": "x", "full_name": "X"}, format="json")
+        payload = {"full_name": "Yangi xodim", "phone": "+998901112255", "direction": str(self.social.pk)}
+        response = self.client.post("/api/v1/users/", payload, format="json")
+        self.assertIn(response.status_code, (201, 403))
+        self.assertFalse(User.objects.filter(phone="+998901112255", direction=self.social).exists())
+        payload = {"full_name": "Boshliq", "phone": "+998901112256", "role": "ADMIN"}
+        self.assertEqual(self.client.post("/api/v1/users/", payload, format="json").status_code, 403)
+
+    def test_executor_cannot_create_users(self):
+        self.auth(self.executor)
+        response = self.client.post("/api/v1/users/", {"full_name": "X", "phone": "+998901112257"}, format="json")
         self.assertEqual(response.status_code, 403)
 
     def test_delete_deactivates(self):

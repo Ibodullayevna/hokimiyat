@@ -1,15 +1,24 @@
+import platform
+
+import django
+from django.conf import settings
 from django.db import connection
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import permissions
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.accounts.models import User
 from apps.audit.models import AuditCategory
 from apps.audit.services import log_action
+from apps.organization.models import Direction
+from apps.tasks.models import Task, TaskDocument
 
-from .models import PlatformSettings
-from .permissions import ROLE_PERMISSIONS, Perm, Role, require
-from .serializers import PlatformSettingsSerializer
+from . import build
+from .models import Deployment, PlatformSettings
+from .permissions import Perm, require
+from .serializers import PlatformSettingsSerializer, SystemInfoSerializer
 
 
 class PlatformSettingsView(APIView):
@@ -47,14 +56,39 @@ class PlatformSettingsView(APIView):
         return Response(serializer.data)
 
 
-class RolesView(APIView):
-    """Rollar va ularning ruxsatlari matritsasi."""
+class SystemInfoView(APIView):
+    """Versiya, yuklangan vaqt va server holati."""
 
-    @extend_schema(tags=["settings"], summary="Rollar va ruxsatlar", responses={200: dict})
+    permission_classes = [require(Perm.VIEW_SYSTEM)]
+
+    @extend_schema(tags=["system"], summary="Tizim ma'lumotlari", responses=SystemInfoSerializer)
     def get(self, request):
-        return Response(
-            [{"role": role.value, "label": role.label, "permissions": sorted(ROLE_PERMISSIONS[role])} for role in Role]
-        )
+        now = timezone.now()
+        deployments = list(Deployment.objects.all()[:10])
+        started_at = build.started_at()
+        data = {
+            "version": build.app_version(),
+            "commit": build.commit(),
+            "built_at": build.built_at(),
+            "deployed_at": deployments[0].deployed_at if deployments else None,
+            "started_at": started_at,
+            "uptime_seconds": max(0, int((now - started_at).total_seconds())),
+            "server_time": now,
+            "timezone": settings.TIME_ZONE,
+            "environment": "development" if settings.DEBUG else "production",
+            "python_version": platform.python_version(),
+            "django_version": django.get_version(),
+            "database": connection.vendor,
+            "database_version": ".".join(str(part) for part in connection.get_database_version()),
+            "counts": {
+                "users": User.objects.count(),
+                "directions": Direction.objects.count(),
+                "tasks": Task.objects.count(),
+                "documents": TaskDocument.objects.count(),
+            },
+            "deployments": deployments,
+        }
+        return Response(SystemInfoSerializer(data).data)
 
 
 class HealthView(APIView):

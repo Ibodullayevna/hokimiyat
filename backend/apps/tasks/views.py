@@ -9,15 +9,19 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.core.permissions import IsTelegramBot, Role
+from apps.bot.messages import log_message, seen
+from apps.core.permissions import IsTelegramBot, Perm, has_permission
 
 from . import services
 from .models import (
     CLOSED_STATUSES,
+    EXECUTION_STATUSES,
+    REVIEW_STATUSES,
     ExtensionRequest,
     ExtensionStatus,
     InboxDocument,
     Signature,
+    Submission,
     Task,
     TaskStatus,
 )
@@ -89,12 +93,20 @@ class TaskFilter(django_filters.FilterSet):
         user = self.request.user
         query = Q(pk__in=[])
         for principal in services.principals_for(user):
-            if principal.role == Role.EXECUTOR:
-                query |= Q(executor=principal, status__in=[TaskStatus.NEW, TaskStatus.IN_PROGRESS, TaskStatus.RETURNED])
-            elif principal.role == Role.DEPUTY:
-                query |= Q(direction_id=principal.direction_id, status=TaskStatus.DEPUTY_REVIEW)
-            elif principal.role == Role.FINAL_SIGNER:
-                query |= Q(status=TaskStatus.FINAL_REVIEW)
+            query |= Q(executor=principal, status__in=[TaskStatus.NEW, *EXECUTION_STATUSES])
+            if has_permission(principal, Perm.REVIEW_EVIDENCE):
+                waiting = Q(status__in=REVIEW_STATUSES) & ~Q(executor=user)
+                query |= waiting & (services.principal_visibility(principal) or Q())
+            stages = [
+                stage
+                for stage, permission in (
+                    (TaskStatus.DEPUTY_REVIEW, Perm.FIRST_SIGN),
+                    (TaskStatus.FINAL_REVIEW, Perm.FINAL_SIGN),
+                )
+                if has_permission(principal, permission)
+            ]
+            if stages:
+                query |= Q(status__in=stages) & (services.principal_visibility(principal) or Q())
         return queryset.filter(query)
 
 
@@ -120,7 +132,7 @@ class TaskViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Gen
         if getattr(self, "swagger_fake_view", False):
             return Task.objects.none()
         qs = services.visible_tasks(self.request.user, include_groups=True).select_related(
-            "executor", "creator", "direction__deputy", "mahalla", "group"
+            "executor", "creator", "direction__deputy", "mahalla", "group", "organization", "batch"
         )
         if self.action == "list" and not self._full():
             return qs.annotate(documents_count=Count("documents", distinct=True)).order_by("-created_at")
@@ -130,6 +142,12 @@ class TaskViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Gen
             "timeline",
             "comments",
             "delays",
+            "criteria",
+            "telegram_messages",
+            Prefetch("submissions", queryset=Submission.objects.select_related("job")),
+            "submissions__documents",
+            "submissions__decisions",
+            "submissions__analyses",
         )
 
     def _full(self) -> bool:
@@ -411,12 +429,29 @@ class InboxDocumentViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, vie
         serializer = InboxReceiveSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        known = seen(data["group_telegram_id"], data["message_id"])
+        if known and known.inbox_document:  # the bot repeated the request
+            return Response(InboxDocumentSerializer(known.inbox_document, context={"request": request}).data)
         document = services.receive_inbox_document(
             data["file"],
             sender_name=data["sender_name"],
             sender_telegram_id=data["sender_telegram_id"],
             direction=data["direction"],
             group=data["group"],
+            chat_id=data["group_telegram_id"],
+            message_id=data["message_id"],
+            media_group_id=data["media_group_id"],
+            caption=data["caption"],
+        )
+        log_message(
+            chat_id=data["group_telegram_id"],
+            message_id=data["message_id"],
+            sender_id=data["sender_telegram_id"],
+            sender_name=data["sender_name"],
+            media_group_id=data["media_group_id"],
+            text=data["caption"],
+            sent_at=data.get("sent_at"),
+            inbox_document=document,
         )
         return Response(
             InboxDocumentSerializer(document, context={"request": request}).data, status=status.HTTP_201_CREATED

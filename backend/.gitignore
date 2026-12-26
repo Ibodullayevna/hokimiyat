@@ -6,3 +6,4 @@ db.sqlite3
 media/
 staticfiles/
 .ruff_cache/
+BUILD_TIME
