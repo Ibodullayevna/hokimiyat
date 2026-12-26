@@ -119,6 +119,23 @@ class Task(models.Model):
     is_extended = models.BooleanField(default=False)
     has_document_problem = models.BooleanField(default=False)
 
+    # Execution percent, see apps.monitoring.progress
+    requires_protocol = models.BooleanField(default=False, help_text="Bayonnomasiz 100% yopilmaydi")
+    has_protocol = models.BooleanField(default=False)
+    target_qty = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True, help_text="Bajarilishi kerak bo'lgan hajm"
+    )
+    unit = models.CharField(max_length=32, blank=True, help_text="Hajm birligi: dona, metr, kishi")
+    estimated_qty = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True, help_text="AI ning rasmdan dastlabki bahosi"
+    )
+    protocol_qty = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True, help_text="Bayonnomada ko'rsatilgan hajm"
+    )
+    confirmed_qty = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True, help_text="Xodim tasdiqlagan hajm"
+    )
+
     return_reason = models.TextField(blank=True)
     cancellation_reason = models.TextField(blank=True)
 

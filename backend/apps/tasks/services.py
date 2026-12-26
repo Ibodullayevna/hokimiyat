@@ -395,6 +395,9 @@ def _new_task(actor: Actor, data: dict, sequence: int, *, executor, mahalla, org
         original_due_at=data["due_at"],
         stage_due_at=_now() + timedelta(days=1),
         is_mayor_task=actor.role == Role.MAYOR,
+        requires_protocol=bool(data.get("requires_protocol")),
+        target_qty=data.get("target_qty"),
+        unit=(data.get("unit") or "").strip(),
     )
     criteria = data.get("criteria") or []
     if not criteria and review_mode == ReviewMode.AI:
@@ -620,6 +623,13 @@ def _add_document(
     return document
 
 
+def _read_as_protocol(document: TaskDocument, user: User | None) -> None:
+    """PDF and Word files of a task that needs a bayonnoma go to the protocol reader."""
+    from apps.monitoring.protocols import from_document
+
+    from_document(document, user)
+
+
 def upload_document(
     user: User,
     task: Task,
@@ -671,6 +681,7 @@ def upload_document(
         _save_with_delay(locked, before_status, before_stage_due, delay)
         if contributor:
             emit("document_added", locked.pk, actor_id=user.pk, uploader_name=user.full_name, name=name)
+        _read_as_protocol(document, user)
     return document
 
 
@@ -793,6 +804,7 @@ def upload_group_document(
                 uploader_name=display_name,
                 name=name,
             )
+        _read_as_protocol(document, sender)
     return document
 
 
@@ -820,6 +832,13 @@ def _signature(task: Task, actor: Actor, stage: str, signed_at: datetime | None 
     )
 
 
+def _require_protocol(task: Task) -> None:
+    from apps.monitoring.progress import protocol_problem
+
+    if problem := protocol_problem(task):
+        raise WorkflowError(f"{task.number}. {problem}")
+
+
 def sign_task(user: User, task: Task) -> Task:
     actor = resolve_actor(user, task, lambda p: _may_review(p, task), "Ushbu bosqichda imzolashga ruxsat yo'q.")
 
@@ -833,6 +852,8 @@ def sign_task(user: User, task: Task) -> Task:
             raise WorkflowError("Hisobot talabga mos emas.")
         if final and not any(s.stage == Signature.Stage.DEPUTY for s in t.current_signatures()):
             raise WorkflowError("Zamning birinchi imzosi mavjud emas.")
+        if final:
+            _require_protocol(t)
 
         _signature(t, actor, Signature.Stage.DEPUTY if first else Signature.Stage.FINAL)
         previous = t.status
@@ -859,11 +880,14 @@ def sign_task(user: User, task: Task) -> Task:
 
 
 def _archive(task: Task, actor: Actor) -> None:
+    from apps.monitoring import portfolio
+
     from .archive import archive_task
 
     archive_task(
         task, approver=actor.user, approver_name=actor.display_name, source=ReviewDecision.Source.HUMAN, summary=""
     )
+    portfolio.enqueue(task)
 
 
 def bulk_sign(user: User, task_ids: Iterable) -> list[Task]:
@@ -891,6 +915,7 @@ def bulk_sign(user: User, task_ids: Iterable) -> list[Task]:
                 raise WorkflowError(f"{task.number}: birinchi imzo mavjud emas.")
             if not all(any(v.pk == user.pk for v in d.viewed_by.all()) for d in task.current_documents()):
                 raise WorkflowError(f"{task.number}: barcha hujjatlar ko'rilmagan.")
+            _require_protocol(task)
 
         signed_at = _now()
         for task in tasks:
@@ -958,6 +983,10 @@ def cancel_task(user: User, task: Task, reason: str) -> Task:
         t.auto_submit_at = None
         t.submissions.filter(status__in=OPEN_SUBMISSIONS).update(status=Submission.Status.CANCELLED, decided_at=_now())
         record_event(t, actor, "Topshiriq bekor qilindi", from_status=previous, to_status=t.status, reason=reason)
+        if t.documents.exists():
+            from apps.monitoring import portfolio
+
+            portfolio.enqueue(t)
         emit("cancelled", t.pk, actor_id=user.pk)
 
     return _transition(task, mutate)
@@ -1182,7 +1211,9 @@ def attach_inbox_document(user: User, item: InboxDocument, task: Task) -> TaskDo
     ):
         raise WorkflowError("Topshiriqqa biriktirish imkoni mavjud emas.")
 
-    return _attach_inbox(item, task, actor=actor, attached_by=user)
+    document = _attach_inbox(item, task, actor=actor, attached_by=user)
+    _read_as_protocol(document, user)
+    return document
 
 
 def _attach_inbox(item: InboxDocument, task: Task, *, actor: Actor | None, attached_by: User | None) -> TaskDocument:

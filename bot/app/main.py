@@ -7,7 +7,13 @@ import os
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from aiogram.types import BotCommand, BotCommandScopeAllPrivateChats, MenuButtonWebApp, WebAppInfo
+from aiogram.types import (
+    BotCommand,
+    BotCommandScopeAllGroupChats,
+    BotCommandScopeAllPrivateChats,
+    MenuButtonWebApp,
+    WebAppInfo,
+)
 
 from .api import BackendApi
 from .config import NotConfigured, load_config
@@ -27,6 +33,10 @@ async def setup_bot(bot: Bot, config) -> None:
             BotCommand(command="help", description="Yordam"),
         ],
         scope=BotCommandScopeAllPrivateChats(),
+    )
+    await bot.set_my_commands(
+        [BotCommand(command="reyting", description="Mahallalar ijro reytingi")],
+        scope=BotCommandScopeAllGroupChats(),
     )
     if config.webapp_enabled:
         await bot.set_chat_menu_button(

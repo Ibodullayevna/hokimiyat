@@ -197,6 +197,9 @@ export interface Task {
   batchId?: string;
   reviewMode: ReviewMode;
   isConfidential: boolean;
+  requiresProtocol: boolean;
+  targetQty: string | null;
+  unit: string;
   criteria: TaskCriterion[];
   submissions: Submission[];
 

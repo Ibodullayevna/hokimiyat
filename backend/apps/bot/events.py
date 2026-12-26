@@ -49,7 +49,14 @@ def _task(task_id):
     from apps.tasks.models import Task
 
     return Task.objects.select_related(
-        "executor", "creator", "direction__deputy", "direction__archive_group", "mahalla", "organization", "group"
+        "executor",
+        "creator",
+        "direction__deputy",
+        "direction__archive_group",
+        "mahalla",
+        "organization",
+        "group",
+        "batch",
     ).get(pk=task_id)
 
 
@@ -175,6 +182,52 @@ def group_task_text(task) -> str:
     return "\n".join(lines)
 
 
+def shares_group(task) -> bool:
+    """One monitored group of many mahallas: a common order is posted there once, not once per mahalla."""
+    group = task.group
+    return bool(task.batch_id and group and group.monitoring and not group.mahalla_id and not group.organization_id)
+
+
+def group_batch_text(batch, task, count: int) -> str:
+    lines = [
+        f"🆕 <b>Yangi umumiy topshiriq {_e(batch.number)}</b>",
+        "",
+        f"<b>{_e(batch.title)}</b>",
+        _e(_short(batch.description, 2000)),
+        "",
+        f"📍 Kimlarga: {count} ta mahalla va tashkilot",
+        f"⏰ Muddat: {_fmt(batch.due_at)}",
+        f"📎 Talab: {_e(REQUIREMENT_HINTS.get(task.requirement, task.requirement))}",
+    ]
+    if task.target_qty:
+        from apps.monitoring.progress import show
+
+        lines.append(f"📐 Hajm: har biriga {show(task.target_qty)} {_e(task.unit)}".rstrip())
+    if task.requires_protocol:
+        lines.append("📄 Bayonnoma kerak: usiz topshiriq 100% yopilmaydi")
+    lines.append("")
+    if task.requirement == "LIVE_PHOTO":
+        lines.append("📸 <b>Jonli foto</b> talab qilinadi: o'z topshirig'ingizni ilovada ochib, kameradan yuboring.")
+    elif task.requirement == "TEXT_ONLY":
+        lines.append("✍️ Hisobot matnini shu xabarga <b>javob (reply)</b> qilib yozing.")
+    else:
+        lines.append(
+            "📷 Rasm va hujjatlarni shu guruhga tashlang. Mahallangiz va topshiriq o'zi aniqlanadi, "
+            "noaniq bo'lsa bot tugma bilan so'raydi."
+        )
+    return "\n".join(lines)
+
+
+def _post_batch(task) -> None:
+    group, batch = task.group, task.batch
+    payload = {
+        "text": group_batch_text(batch, task, batch.tasks.filter(group=group).count()),
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+    }
+    deliveries.queue(f"batch:{batch.pk}:{group.pk}", group.telegram_id, payload, batch=batch)
+
+
 def group_task_keyboard(task):
     label = "📸 Jonli foto yuborish" if task.requirement == "LIVE_PHOTO" else "📱 Topshiriqni ochish"
     send = tg.submit_button(task.pk) if task.review_mode == "AI" and task.requirement != "LIVE_PHOTO" else None
@@ -184,6 +237,9 @@ def group_task_keyboard(task):
 def post_task_to_group(task) -> None:
     group = task.group
     if group is None or group.status != TelegramGroup.Status.ACTIVE:
+        return
+    if shares_group(task):
+        _post_batch(task)
         return
     payload = {"text": group_task_text(task), "parse_mode": "HTML", "disable_web_page_preview": True}
     markup = group_task_keyboard(task)
@@ -206,7 +262,8 @@ def _reply_in_group(task, key: str, text: str, *, submission=None) -> None:
         )
         message_id = source.message_id if source else None
     if message_id is None:
-        post = TaskGroupMessage.objects.filter(task=task, chat_id=group.telegram_id).order_by("created_at").first()
+        posts = TaskGroupMessage.objects.filter(chat_id=group.telegram_id).order_by("created_at")
+        post = posts.filter(task=task).first() or (posts.filter(batch=task.batch_id).first() if task.batch_id else None)
         message_id = post.message_id if post else None
     payload = {"text": text, "parse_mode": "HTML"}
     if message_id:

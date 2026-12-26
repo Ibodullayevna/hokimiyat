@@ -102,6 +102,9 @@ class TelegramGroup(TimeStampedModel):
         Organization, null=True, blank=True, on_delete=models.SET_NULL, related_name="groups"
     )
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    monitoring = models.BooleanField(
+        "AI-monitoring", default=False, help_text="Rasmlar raisning mahallasiga o'zi bog'lanadi, kunlik reyting chiqadi"
+    )
 
     class Meta:
         ordering = ["name"]

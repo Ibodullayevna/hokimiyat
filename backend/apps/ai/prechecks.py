@@ -56,6 +56,17 @@ def _near(document: TaskDocument) -> TaskDocument | None:
     return TaskDocument.objects.select_related("task").get(pk=match) if match else None
 
 
+def _shared_protocol(document: TaskDocument, other: TaskDocument) -> bool:
+    from apps.monitoring.models import ProtocolFile
+
+    return (
+        _place(document.task) == _place(other.task)
+        and ProtocolFile.objects.filter(
+            checksum=document.checksum, protocol__recognized=True, protocol__items__confirmed=True
+        ).exists()
+    )
+
+
 def _old_photo(document: TaskDocument) -> dict | None:
     taken = document.metadata.get("taken_at")
     if not taken:
@@ -80,7 +91,9 @@ def run(submission: Submission) -> dict[str, list[dict]]:
             found.append({"code": "repeated", "text": f"Bu fayl hisobotda ikki marta bor ({seen[document.checksum]})."})
         seen.setdefault(document.checksum, document.name)
         exact = _exact(document)
-        if exact:
+        if exact and _shared_protocol(document, exact):
+            pass  # one meeting of the same mahalla may prove several tasks
+        elif exact:
             found.append(_duplicate_flag(document, exact, True))
         elif near := _near(document):
             found.append(_duplicate_flag(document, near, False))

@@ -19,6 +19,8 @@ class PlatformSettingsSerializer(serializers.ModelSerializer):
             "morning_report",
             "reminder_time",
             "report_time",
+            "group_rating",
+            "rating_time",
             "updated_at",
         ]
         read_only_fields = ["updated_at"]

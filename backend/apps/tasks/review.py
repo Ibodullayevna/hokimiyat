@@ -36,6 +36,7 @@ from .services import (
     Actor,
     _is_executor,
     _now,
+    _require_protocol,
     _transition,
     current_delay,
     has_valid_report,
@@ -124,6 +125,7 @@ def submit(
             if cleaned == previous.text and not {d.pk for d in documents} - seen:
                 raise WorkflowError("Avval kamchilikni to'g'irlab, yangi fayl yoki izoh qo'shing.")
         _check_minimum(t, documents)
+        _require_protocol(t)
 
         name = actor.display_name if actor else (sender_name or "Telegram")
         submission = Submission.objects.create(
@@ -160,6 +162,10 @@ def auto_submit_due() -> int:
     """Submit Telegram reports whose waiting time has passed (called by the worker)."""
     sent = 0
     for task in Task.objects.filter(auto_submit_at__lte=_now(), review_mode=ReviewMode.AI)[:100]:
+        # Several workers may run: the one that moves the time forward takes the task.
+        lease = _now() + timedelta(minutes=5)
+        if not Task.objects.filter(pk=task.pk, auto_submit_at=task.auto_submit_at).update(auto_submit_at=lease):
+            continue
         last = task.telegram_messages.select_related("user").order_by("-sent_at").first()
         try:
             if last and last.user and last.user.is_active:
@@ -203,6 +209,8 @@ def _apply(
     summary: str = "",
 ) -> None:
     """Move a locked task and its locked submission to ``decision``."""
+    from apps.monitoring import portfolio
+
     who = actor.display_name if actor else ("AI" if source == ReviewDecision.Source.AI else "Tizim")
     _record(submission, source=source, decision=decision, comment=comment, actor=actor, name=who)
     before = task.status
@@ -239,6 +247,7 @@ def _apply(
             summary=summary or comment,
             submission=submission,
         )
+        portfolio.enqueue(task)
         emit("report_approved", task.pk, submission_id=submission.pk)
     elif decision == ReviewDecision.Decision.REJECTED:
         task.status = TaskStatus.REJECTED
@@ -300,6 +309,11 @@ def apply_ai_result(submission: Submission, decision: str, comment: str, *, summ
         locked = Submission.objects.select_for_update().get(pk=submission.pk)
         if locked.status != Submission.Status.PROCESSING or task.status in CLOSED_STATUSES:
             return False
+        if decision == ReviewDecision.Decision.APPROVED:
+            from apps.monitoring.progress import automatic_approval_problem
+
+            if problem := automatic_approval_problem(task):
+                decision, comment = ReviewDecision.Decision.MANUAL_REVIEW, f"{comment} {problem}".strip()
         delay = current_delay(task)
         _apply(task, locked, decision, source=source or ReviewDecision.Source.AI, comment=comment, summary=summary)
         task.save()
@@ -341,6 +355,8 @@ def decide(user: User, submission: Submission, decision: str, comment: str) -> S
         locked = Submission.objects.select_for_update().get(pk=submission.pk)
         if locked.status not in OPEN_SUBMISSIONS or task.status in CLOSED_STATUSES:
             raise WorkflowError("Bu hisobot bo'yicha qaror allaqachon qabul qilingan.", 409)
+        if decision == ReviewDecision.Decision.APPROVED:
+            _require_protocol(task)
         delay = current_delay(task)
         _apply(task, locked, decision, source=ReviewDecision.Source.HUMAN, comment=comment, actor=actor)
         task.save()

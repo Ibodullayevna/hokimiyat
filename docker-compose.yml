@@ -61,6 +61,12 @@ services:
       AI_REASONING_EFFORT: ${AI_REASONING_EFFORT:-medium}
       AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-90}
       AI_PRICES: ${AI_PRICES:-}
+      # Own AI server and OCR, see docs/GURUH_MONITORING.md
+      ONPREM_AI_BASE_URL: ${ONPREM_AI_BASE_URL:-}
+      ONPREM_AI_MODEL: ${ONPREM_AI_MODEL:-}
+      ONPREM_AI_KEY: ${ONPREM_AI_KEY:-}
+      OCR_ENGINE: ${OCR_ENGINE:-auto}
+      OCR_LANGUAGES: ${OCR_LANGUAGES:-uzb+uzb_cyrl+rus}
       ADMIN_PHONE: ${ADMIN_PHONE:-}
       SEED_DEMO: ${SEED_DEMO:-false}
     volumes:
@@ -68,7 +74,7 @@ services:
     expose:
       - "8000"
 
-  # AI queue, automatic report sending, Telegram retries and scheduled reports.
+  # AI queue, group monitoring, protocols, PDF portfolios, automatic report sending, Telegram retries and scheduled reports.
   worker:
     build:
       context: ./backend

@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import AIAnalysis, AIJob, AIReport
+from .models import AIAnalysis, AICall, AIJob, AIReport
 
 
 @admin.register(AIAnalysis)
@@ -19,3 +19,9 @@ class AIJobAdmin(admin.ModelAdmin):
 class AIReportAdmin(admin.ModelAdmin):
     list_display = ["kind", "direction", "start", "end", "source", "created_at"]
     list_filter = ["kind", "source"]
+
+
+@admin.register(AICall)
+class AICallAdmin(admin.ModelAdmin):
+    list_display = ["purpose", "model", "ok", "cost_usd", "latency_ms", "created_at"]
+    list_filter = ["purpose", "ok"]

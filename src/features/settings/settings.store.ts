@@ -12,6 +12,8 @@ export interface PlatformSettings {
   morningReport: boolean;
   reminderTime: string;
   reportTime: string;
+  groupRating: boolean;
+  ratingTime: string;
 }
 
 export const defaultSettings: PlatformSettings = {
@@ -22,6 +24,8 @@ export const defaultSettings: PlatformSettings = {
   morningReport: true,
   reminderTime: "09:00",
   reportTime: "08:00",
+  groupRating: true,
+  ratingTime: "19:00",
 };
 
 interface SettingsState {
@@ -38,6 +42,8 @@ interface ApiSettings {
   morning_report: boolean;
   reminder_time: string;
   report_time: string;
+  group_rating: boolean;
+  rating_time: string;
 }
 
 // Frontend uses JS weekdays (0 = Sunday), the API uses ISO weekdays (7 = Sunday).
@@ -52,6 +58,8 @@ const fromApi = (item: ApiSettings): PlatformSettings => ({
   morningReport: item.morning_report,
   reminderTime: item.reminder_time.slice(0, 5),
   reportTime: item.report_time.slice(0, 5),
+  groupRating: item.group_rating,
+  ratingTime: item.rating_time.slice(0, 5),
 });
 
 export const useSettingsStore = create<SettingsState>()((set) => ({
@@ -70,7 +78,7 @@ export const useSettingsStore = create<SettingsState>()((set) => ({
     if (!Number.isInteger(settings.fileLimit) || settings.fileLimit < 1 || settings.fileLimit > 100) {
       throw new Error("Fayl hajmi 1–100 MB oralig'ida bo'lishi kerak.");
     }
-    if (!settings.reminderTime || !settings.reportTime) {
+    if (!settings.reminderTime || !settings.reportTime || !settings.ratingTime) {
       throw new Error("Bildirishnoma vaqtini kiriting.");
     }
 
@@ -83,6 +91,8 @@ export const useSettingsStore = create<SettingsState>()((set) => ({
         morning_report: settings.morningReport,
         reminder_time: settings.reminderTime,
         report_time: settings.reportTime,
+        group_rating: settings.groupRating,
+        rating_time: settings.ratingTime,
       });
       set({ settings: fromApi(data) });
     } catch (error) {

@@ -74,6 +74,7 @@ export const SECTION_ACCESS = {
   archive: TASKS,
   monitoring: [P.VIEW_ANALYTICS],
   reports: [P.VIEW_ANALYTICS],
+  rating: [P.VIEW_ANALYTICS],
   cabinet: [P.MANAGE_CABINET],
   organizations: [P.MANAGE_MAHALLAS],
   ai: [P.MANAGE_AI],

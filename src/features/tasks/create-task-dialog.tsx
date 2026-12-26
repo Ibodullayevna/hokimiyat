@@ -14,6 +14,7 @@ import { useNavigate } from "react-router-dom";
 import { Plus, SearchCheck } from "lucide-react";
 import { api, toApiError } from "../../shared/api/client";
 import { directions, organizations } from "../../shared/api/reference";
+import { OfficeInput } from "../../shared/components/forms/office-input";
 import { OfficeSwitch } from "../../shared/components/forms/office-switch";
 import { Tabs } from "../../shared/components/layout/panel";
 import { hasPermission, PERMISSIONS } from "../../shared/constants/permissions";
@@ -126,6 +127,9 @@ export function CreateTaskDialog({
   const [criteria, setCriteria] = useState<Criterion[]>([]);
   const [reviewMode, setReviewMode] = useState<ReviewMode | "">("");
   const [isConfidential, setIsConfidential] = useState(false);
+  const [requiresProtocol, setRequiresProtocol] = useState(false);
+  const [targetQty, setTargetQty] = useState("");
+  const [unit, setUnit] = useState("");
   const [error, setError] = useState("");
   const navigate = useNavigate();
   const loadTasks = useTaskStore((state) => state.load);
@@ -183,6 +187,9 @@ export function CreateTaskDialog({
               criteria: criteria.filter((item) => item.text.trim()),
               isConfidential,
               reviewMode: reviewMode || undefined,
+              requiresProtocol,
+              targetQty,
+              unit,
             };
 
             if (target === "units") {
@@ -200,6 +207,9 @@ export function CreateTaskDialog({
                   review_mode: common.reviewMode,
                   is_confidential: isConfidential,
                   criteria: common.criteria,
+                  requires_protocol: requiresProtocol,
+                  target_qty: targetQty || null,
+                  unit,
                   mahallas: mahallaIds,
                   organizations: organizationIds,
                 })
@@ -609,6 +619,35 @@ export function CreateTaskDialog({
                       <option value="SIGNATURE">Ikki bosqichli imzo</option>
                     </OfficeSelect>
                   </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <OfficeInput
+                      label="Bajarilishi kerak bo'lgan hajm"
+                      type="number"
+                      min={0.01}
+                      step="0.01"
+                      placeholder="Masalan: 40"
+                      value={targetQty}
+                      onChange={(event) => setTargetQty(event.target.value)}
+                    />
+                    <OfficeInput
+                      label="Hajm birligi"
+                      maxLength={32}
+                      required={Boolean(targetQty)}
+                      placeholder="Masalan: dona"
+                      value={unit}
+                      onChange={(event) => setUnit(event.target.value)}
+                    />
+                    <p className="text-xs leading-5 text-muted-foreground sm:col-span-2">
+                      Ixtiyoriy. Ijro foizi shu hajmga nisbatan hisoblanadi.
+                      {target === "units" && " Har bir mahalla va tashkilotga shu hajm beriladi."}
+                    </p>
+                  </div>
+                  <OfficeSwitch
+                    label="Bayonnoma talab qilinadi"
+                    description="Mahalla yig'ilishi bayonnomasi kelmaguncha topshiriq 100% yopilmaydi."
+                    checked={requiresProtocol}
+                    onChange={setRequiresProtocol}
+                  />
                   <OfficeSwitch
                     label="Maxfiy topshiriq"
                     description="Matn va fayllar tashqi AI xizmatiga yuborilmaydi, hisobotni faqat xodim tekshiradi."

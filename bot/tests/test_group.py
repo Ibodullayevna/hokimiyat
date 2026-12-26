@@ -27,12 +27,15 @@ class FakeApi:
         self.calls = []
         self.tasks = [{"id": TASK_ID, "number": "T-00001", "title": "Hashar", "review_mode": "AI"}]
         self.error = None
+        self.results = {}
 
     def __getattr__(self, name):
         async def call(*args, **kwargs):
             self.calls.append((name, args, kwargs))
             if self.error and name != "sync_member":
                 raise self.error
+            if name in self.results:
+                return self.results[name]
             if name == "open_tasks":
                 return self.tasks
             result = {"task_id": TASK_ID, "task_number": "T-00001", "needs_submit": True, "files": 1}
@@ -54,6 +57,7 @@ class GroupReportTests(unittest.IsolatedAsyncioTestCase):
         self.dp = Dispatcher(api=self.api, config=CONFIG)
         self.dp.include_routers(private.router, create_task.router, group.router)
         group._album_files.clear()
+        group._link_prompts.clear()
         self.next_id = 10
         for patcher in (
             mock.patch.object(group, "ALBUM_WAIT", 0.05),
@@ -132,6 +136,46 @@ class GroupReportTests(unittest.IsolatedAsyncioTestCase):
         await self.feed(self.message(text="Xo'p", reply_to_message=self.post()))
         await self.feed(self.message(text="Hashar o'tkazildi, 40 kishi qatnashdi", reply_to_message=self.post()))
         self.assertEqual(len(self.api.named("group_text")), 1)
+
+    async def test_monitored_group_sends_files_to_the_queue(self):
+        self.api.results = {"route": {"mode": "intake"}, "intake": {"intake": 3}}
+        await self.feed(self.message(photo=self.photo(), media_group_id="a", caption="Ish bajarildi"))
+        await self.feed(self.message(photo=self.photo(), media_group_id="a", reply_to_message=self.post()))
+        first, second = (call[2] for call in self.api.named("intake"))
+        self.assertEqual((first["sender_id"], first["message"]["media_group_id"]), (USER.id, "a"))
+        self.assertEqual((first["reply_to_message_id"], second["reply_to_message_id"]), (None, 5))
+        self.assertEqual(self.replies(), [], "the backend answers when the album is sorted")
+        self.assertEqual(self.api.named("upload_to_task"), [])
+        self.assertEqual([m.__api_method__ for m in self.session.sent], ["setMessageReaction"] * 2)
+
+    async def test_unknown_sender_is_asked_to_link_once(self):
+        self.api.results = {"route": {"mode": "link"}}
+        with mock.patch.object(Bot, "me", mock.AsyncMock(return_value=mock.Mock(username="hokim_bot"))):
+            await self.feed(self.message(photo=self.photo()))
+            await self.feed(self.message(photo=self.photo()))
+        [reply] = self.replies()
+        self.assertEqual(reply.reply_markup.inline_keyboard[0][0].url, "https://t.me/hokim_bot?start=link")
+        self.assertEqual(self.api.named("intake"), [])
+
+    async def test_task_choice(self):
+        self.api.results = {"confirm": {"text": "✅ Qabul qilindi", "submit_task": TASK_ID}}
+        await self.press("mon:p:12:45")
+        self.assertEqual(self.api.named("confirm")[0][1], (CHAT.id, USER.id, "p", 12, 45))
+        [edit] = [m for m in self.session.sent if m.__api_method__ == "editMessageText"]
+        self.assertEqual(edit.reply_markup.inline_keyboard[0][0].callback_data, f"rep:{TASK_ID}")
+        self.api.error = ApiError(403, "Faylni yuborgan rais tanlaydi")
+        await self.press("mon:i:12:45")
+        self.assertEqual(self.session.sent[-1].text, "Faylni yuborgan rais tanlaydi")
+        await self.press("mon:i:x")
+        self.assertEqual(self.session.sent[-1].text, "Xabar eskirgan.")
+
+    async def test_rating_command(self):
+        self.api.results = {"rating": {"monitored": True, "messages": ["bir", "ikki"]}}
+        await self.feed(self.message(text="/reyting"))
+        self.assertEqual([m.text for m in self.replies()], ["bir", "ikki"])
+        self.api.results = {"rating": {"monitored": False, "messages": []}}
+        await self.feed(self.message(text="/reyting"))
+        self.assertIn("yoqilmagan", self.replies()[-1].text)
 
 
 if __name__ == "__main__":

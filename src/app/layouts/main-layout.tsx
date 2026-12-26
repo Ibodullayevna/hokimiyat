@@ -8,6 +8,7 @@ import {
   FileChartColumn,
   Layers3,
   SearchCheck,
+  Trophy,
   Sparkles,
   LayoutDashboard,
   ClipboardList,
@@ -139,6 +140,12 @@ const navigationGroups: NavigationGroup[] = [
         label: "Ijro tahlili",
         icon: ChartNoAxesCombined,
         anyOf: SECTION_ACCESS.analytics,
+      },
+      {
+        to: "/rating",
+        label: "Mahallalar reytingi",
+        icon: Trophy,
+        anyOf: SECTION_ACCESS.rating,
       },
       {
         to: "/mahallas",

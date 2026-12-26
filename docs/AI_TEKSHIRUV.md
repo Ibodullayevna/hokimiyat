@@ -12,7 +12,7 @@ AI ishlamasa (kalit yo'q, ruxsat yo'q, chegara tugagan, xizmat javob bermadi), h
 
 ## Yoqish
 
-1. Provayder saytida API kalit oling va `.env` ga yozing. Bittasi yetarli:
+1. Provayder saytida API kalit oling va `.env` ga yozing. Bittasi yetarli (tashqariga yubormaslik uchun ichki server ham ishlatiladi: [`GURUH_MONITORING.md`](GURUH_MONITORING.md)):
 
    | O'zgaruvchi | Provayder |
    |---|---|

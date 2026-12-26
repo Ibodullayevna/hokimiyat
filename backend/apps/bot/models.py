@@ -30,9 +30,18 @@ class TelegramGroupMember(models.Model):
 
 
 class TaskGroupMessage(models.Model):
-    """Message the bot posted about a task in a group; replies to it are attached to the task."""
+    """Message the bot posted about a task in a group; replies to it are attached to the task.
 
-    task = models.ForeignKey("tasks.Task", on_delete=models.CASCADE, related_name="group_messages")
+    A group shared by many mahallas gets one message per common order: then ``batch`` is set, and
+    the sender's own task of that order is meant.
+    """
+
+    task = models.ForeignKey(
+        "tasks.Task", null=True, blank=True, on_delete=models.CASCADE, related_name="group_messages"
+    )
+    batch = models.ForeignKey(
+        "tasks.TaskBatch", null=True, blank=True, on_delete=models.CASCADE, related_name="group_messages"
+    )
     chat_id = models.CharField(max_length=64)
     message_id = models.BigIntegerField()
     created_at = models.DateTimeField(default=timezone.now)
@@ -41,7 +50,7 @@ class TaskGroupMessage(models.Model):
         constraints = [models.UniqueConstraint(fields=["chat_id", "message_id"], name="unique_group_message")]
 
     def __str__(self):
-        return f"{self.task_id} → {self.chat_id}/{self.message_id}"
+        return f"{self.task_id or self.batch_id} → {self.chat_id}/{self.message_id}"
 
 
 class TelegramMessage(models.Model):
@@ -102,6 +111,10 @@ class TelegramDelivery(models.Model):
     task = models.ForeignKey("tasks.Task", null=True, blank=True, on_delete=models.CASCADE, related_name="deliveries")
     document = models.ForeignKey(
         "tasks.TaskDocument", null=True, blank=True, on_delete=models.CASCADE, related_name="+"
+    )
+    batch = models.ForeignKey("tasks.TaskBatch", null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+    portfolio = models.ForeignKey(
+        "monitoring.Portfolio", null=True, blank=True, on_delete=models.CASCADE, related_name="+"
     )
     chat_id = models.CharField(max_length=64)
     payload = models.JSONField(default=dict)
