@@ -71,6 +71,8 @@ O'rinbosar guruhni o'zi ham ulay oladi: **Mening kabinetim → Telegram guruhlar
 
 Guruh ID sini bilish uchun guruhda `/id` yozing. Bot guruhdan chiqarilsa, guruh avtomatik «O'chirilgan» bo'ladi.
 
+Barcha mahalla raislari bitta guruhda ishlasa, guruhga **AI-monitoring** ni yoqing: [`GURUH_MONITORING.md`](GURUH_MONITORING.md).
+
 **Guruh a'zolari** botga avtomatik qayd etiladi: guruhga qo'shilganda, chiqqanda (bot administrator bo'lsa) va guruhda yozganda. Telegram hisobi xodim profiliga bog'langan a'zolar Mini App'da guruh topshiriqlarini ko'radi va ularga rasm/hujjat yuklay oladi (qabul qilish, hisobot topshirish va muddat so'rash faqat ijrochiga).
 
 ## 5. Xodimni botga ulash
@@ -116,6 +118,10 @@ Mini App Telegram mavzusiga (yorug'/qorong'i) moslashadi, Telegram'ning «Orqaga
 | POST | `/api/v1/bot/groups/sync/` | Bot guruhga qo'shildi/chiqarildi (`joined`/`left`) |
 | POST | `/api/v1/bot/groups/members/` | Guruh a'zosini qayd etish |
 | POST | `/api/v1/bot/groups/upload/` | Guruhdagi rasm/hujjatni topshiriqqa biriktirish |
+| POST | `/api/v1/bot/groups/route/` | AI-monitoring: xabarni kim va qaysi usulda qabul qilish |
+| POST | `/api/v1/bot/groups/intake/` | AI-monitoring: guruhdagi faylni navbatga olish |
+| POST | `/api/v1/bot/groups/confirm/` | AI-monitoring: raisning tugma orqali javobi |
+| POST | `/api/v1/bot/groups/rating/` | `/reyting` buyrug'i uchun reyting |
 | GET | `/api/v1/bot/users/<telegram_id>/` | Xodim, faol topshiriqlar, o'qilmagan xabarlar |
 | GET | `/api/v1/bot/users/<telegram_id>/task-options/` | Topshiriq yaratish uchun yo'nalish, ijrochi va guruhlar |
 | POST | `/api/v1/bot/tasks/` | Xodim nomidan topshiriq yaratish |

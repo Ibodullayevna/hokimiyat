@@ -32,5 +32,6 @@ export interface ManagedGroup {
   directionId: string;
   mahallaId: string;
   status: "ACTIVE" | "PENDING" | "DISABLED";
+  monitoring: boolean;
   createdAt: string;
 }

@@ -17,6 +17,7 @@ import {
 
 } from "lucide-react";
 import { useSessionStore } from "../auth/session.store";
+import { TaskProgressPanel } from "./task-progress-panel";
 import { useTaskStore, canSignTask, canViewTask, currentSignatures } from "./task.store";
 import { getCurrentDelay } from "./task.metrics";
 import { directions } from "../../shared/api/reference";
@@ -669,6 +670,8 @@ export function TaskDetailPage() {
         </div>
 
         <aside className="space-y-5">
+          <TaskProgressPanel task={task} />
+
           {/* Actions */}
           <section className="rounded-[20px] border bg-card shadow-[0_5px_24px_rgba(23,62,59,0.035)] p-5">
             <h2 className="text-base font-semibold tracking-tight">

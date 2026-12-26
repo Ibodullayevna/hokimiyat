@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
@@ -119,6 +121,7 @@ class TaskListSerializer(serializers.ModelSerializer):
     documents_count = serializers.IntegerField(read_only=True, default=0)
     organization_name = serializers.CharField(source="organization.name", read_only=True, default=None)
     batch_number = serializers.CharField(source="batch.number", read_only=True, default=None)
+    progress_percent = serializers.SerializerMethodField()
 
     class Meta:
         model = Task
@@ -155,8 +158,21 @@ class TaskListSerializer(serializers.ModelSerializer):
             "has_document_problem",
             "is_overdue",
             "documents_count",
+            "requires_protocol",
+            "has_protocol",
+            "target_qty",
+            "unit",
+            "estimated_qty",
+            "protocol_qty",
+            "confirmed_qty",
+            "progress_percent",
         ]
         read_only_fields = fields
+
+    def get_progress_percent(self, obj) -> int:
+        from apps.monitoring.progress import percent
+
+        return percent(obj)
 
 
 class CriterionSerializer(serializers.ModelSerializer):
@@ -321,6 +337,11 @@ class TaskCommonSerializer(serializers.Serializer):
     )
     is_confidential = serializers.BooleanField(default=False)
     criteria = CriterionSerializer(many=True, required=False, max_length=20)
+    requires_protocol = serializers.BooleanField(default=False, help_text="Bayonnomasiz 100% yopilmaydi")
+    target_qty = serializers.DecimalField(
+        max_digits=12, decimal_places=2, min_value=Decimal("0.01"), required=False, allow_null=True
+    )
+    unit = serializers.CharField(max_length=32, required=False, allow_blank=True)
 
     def validate_title(self, value):
         if not value.strip():

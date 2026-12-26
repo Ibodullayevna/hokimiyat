@@ -31,6 +31,8 @@ class PlatformSettings(models.Model):
     morning_report = models.BooleanField(default=True)
     reminder_time = models.TimeField(default="09:00")
     report_time = models.TimeField(default="08:00")
+    group_rating = models.BooleanField(default=True, help_text="Monitoring guruhlariga kunlik reyting")
+    rating_time = models.TimeField(default="19:00")
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

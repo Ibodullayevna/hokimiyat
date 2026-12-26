@@ -157,6 +157,12 @@ const TelegramApp = lazy(() =>
   })),
 );
 
+const RatingPage = lazy(() =>
+  import("./features/monitoring/rating-page").then((module) => ({
+    default: module.RatingPage,
+  })),
+);
+
 const DashboardPage = lazy(() =>
   import("./features/dashboard/dashboard-page").then((module) => ({
     default: module.DashboardPage,
@@ -257,6 +263,15 @@ function App() {
                 element={
                   <PermissionGuard anyOf={SECTION_ACCESS.analytics}>
                     <AnalyticsPage />
+                  </PermissionGuard>
+                }
+              />
+
+              <Route
+                path="rating"
+                element={
+                  <PermissionGuard anyOf={SECTION_ACCESS.rating}>
+                    <RatingPage />
                   </PermissionGuard>
                 }
               />

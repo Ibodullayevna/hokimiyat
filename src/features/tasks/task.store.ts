@@ -26,6 +26,9 @@ export interface CreateTaskInput {
   reviewMode?: ReviewMode;
   isConfidential?: boolean;
   criteria?: Omit<TaskCriterion, "position">[];
+  requiresProtocol?: boolean;
+  targetQty?: string;
+  unit?: string;
 }
 
 /** Client-side mirror of the server visibility rule (the server is authoritative). */
@@ -148,6 +151,9 @@ export const useTaskStore = create<TaskState>((set, get) => {
           review_mode: input.reviewMode,
           is_confidential: input.isConfidential ?? false,
           criteria: input.criteria,
+          requires_protocol: input.requiresProtocol ?? false,
+          target_qty: input.targetQty || null,
+          unit: input.unit ?? "",
         });
         return put(data).id;
       } catch (error) {

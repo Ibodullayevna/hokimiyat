@@ -164,6 +164,56 @@ class BackendApi:
         form.add_field("file", content, filename=filename, content_type=content_type)
         return await self._request("POST", "inbox/receive/", data=form)
 
+    async def route(self, chat_id: int, telegram_id: int, has_hint: bool) -> dict:
+        """What to do with a file: ``intake`` (monitored group), ``legacy`` or ``link`` (unknown sender)."""
+        return await self._request(
+            "POST",
+            "bot/groups/route/",
+            json={"chat_id": str(chat_id), "telegram_id": str(telegram_id), "has_hint": has_hint},
+        )
+
+    async def intake(
+        self,
+        *,
+        chat_id: int,
+        sender_id: int,
+        sender_name: str,
+        filename: str,
+        content: bytes,
+        content_type: str,
+        message: dict,
+        reply_to_message_id: int | None = None,
+        task_number: str = "",
+    ) -> dict:
+        form = aiohttp.FormData()
+        _add_message(form, message)
+        form.add_field("chat_id", str(chat_id))
+        form.add_field("sender_telegram_id", str(sender_id))
+        form.add_field("sender_name", sender_name)
+        form.add_field("task_number", task_number)
+        if reply_to_message_id:
+            form.add_field("reply_to_message_id", str(reply_to_message_id))
+        form.add_field("file", content, filename=filename, content_type=content_type)
+        return await self._request("POST", "bot/groups/intake/", data=form)
+
+    async def confirm(self, chat_id: int, telegram_id: int, kind: str, intake: int, task: int) -> dict:
+        return await self._request(
+            "POST",
+            "bot/groups/confirm/",
+            json={
+                "chat_id": str(chat_id),
+                "telegram_id": str(telegram_id),
+                "kind": kind,
+                "intake": intake,
+                "task": task,
+            },
+        )
+
+    async def rating(self, chat_id: int, telegram_id: int) -> dict:
+        return await self._request(
+            "POST", "bot/groups/rating/", json={"chat_id": str(chat_id), "telegram_id": str(telegram_id)}
+        )
+
     async def group_text(self, **payload) -> dict:
         return await self._request("POST", "bot/groups/text/", json=payload)
 

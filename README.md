@@ -11,7 +11,7 @@ Hokimlik topshiriqlari ijrosini monitoring qilish, elektron hujjatlar almashinuv
 Platforma rahbariyat, hokim o‘rinbosarlari, mas’ul ijrochilar va administratorlar uchun yagona ish muhitini taqdim etadi.
 
 > [!IMPORTANT]
-> Ushbu repository loyihaning frontend qismini o‘z ichiga oladi. Frontend Django REST API backendga ([`backend/`](backend/README.md)) to‘liq ulangan, butun tizim Docker orqali ishga tushadi. Telegram bot ([`bot/`](bot/)) va Mini App (`/tg`) haqida: [`docs/TELEGRAM_BOT.md`](docs/TELEGRAM_BOT.md). AI tekshiruvi, o‘rinbosar kabinetlari va arxiv: [`docs/AI_TEKSHIRUV.md`](docs/AI_TEKSHIRUV.md).
+> Ushbu repository loyihaning frontend qismini o‘z ichiga oladi. Frontend Django REST API backendga ([`backend/`](backend/README.md)) to‘liq ulangan, butun tizim Docker orqali ishga tushadi. Telegram bot ([`bot/`](bot/)) va Mini App (`/tg`) haqida: [`docs/TELEGRAM_BOT.md`](docs/TELEGRAM_BOT.md). AI tekshiruvi, o‘rinbosar kabinetlari va arxiv: [`docs/AI_TEKSHIRUV.md`](docs/AI_TEKSHIRUV.md). Telegram guruh monitoringi, foiz, reyting va PDF hisobot: [`docs/GURUH_MONITORING.md`](docs/GURUH_MONITORING.md).
 
 ---
 

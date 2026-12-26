@@ -18,6 +18,7 @@ import type { ManagedGroup } from "../administration/types/administration.types"
 import { PageHeader } from "../../shared/components/layout/page-header";
 import { OfficeDialog } from "../../shared/components/overlays/office-dialog";
 import { OfficeSelect } from "../../shared/components/forms/office-select";
+import { OfficeSwitch } from "../../shared/components/forms/office-switch";
 import { OfficeBadge } from "../../shared/components/data-display/office-badge";
 import { SearchInput } from "../../shared/components/filters/search-input";
 import { EmptyState } from "../../shared/components/feedback/empty-state";
@@ -256,6 +257,9 @@ export function GroupsPage() {
                   >
                     {labels[group.status]}
                   </OfficeBadge>
+                  {group.monitoring && (
+                    <p className="mt-2 text-xs text-muted-foreground">AI-monitoring yoqilgan</p>
+                  )}
 
                   {group.status === "PENDING" && (
                     <p className="mt-2 text-xs font-medium text-[#986c2c]">
@@ -424,6 +428,13 @@ export function GroupsPage() {
                 <option value="DISABLED">Nofaol</option>
               </OfficeSelect>
             </div>
+
+            <OfficeSwitch
+              label="AI-monitoring"
+              description="Rais rasm va hujjatni shunchaki guruhga tashlaydi: mahalla va topshiriq o'zi aniqlanadi, har kuni reyting yuboriladi."
+              checked={draft.monitoring}
+              onChange={(monitoring) => setDraft({ ...draft, monitoring })}
+            />
 
             {error && (
               <p role="alert" className="text-sm text-destructive">

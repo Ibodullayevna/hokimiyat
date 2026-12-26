@@ -175,9 +175,38 @@ class AIReport(models.Model):
         return f"{self.get_kind_display()} {self.start} — {self.end}"
 
 
+class AICall(models.Model):
+    """A paid call outside report checks: sorting group photos, reading a protocol."""
+
+    class Purpose(models.TextChoices):
+        INTAKE = "INTAKE", "Guruh rasmini saralash"
+        PROTOCOL = "PROTOCOL", "Bayonnomani o'qish"
+
+    purpose = models.CharField(max_length=16, choices=Purpose.choices)
+    provider = models.CharField(max_length=16)
+    model = models.CharField(max_length=100)
+    ok = models.BooleanField(default=True)
+    input_tokens = models.PositiveIntegerField(default=0)
+    cached_tokens = models.PositiveIntegerField(default=0)
+    output_tokens = models.PositiveIntegerField(default=0)
+    cost_usd = models.DecimalField(max_digits=12, decimal_places=6, default=Decimal("0"))
+    latency_ms = models.PositiveIntegerField(default=0)
+    error = models.TextField(blank=True)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "AI so'rovi"
+        verbose_name_plural = "AI so'rovlari"
+
+    def __str__(self):
+        return f"{self.purpose}: {self.model}"
+
+
 def month_cost() -> Decimal:
     """What the AI has cost since the first day of this month (Tashkent time)."""
     start = timezone.localtime().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     checks = AIAnalysis.objects.filter(created_at__gte=start).aggregate(s=Sum("cost_usd"))["s"] or Decimal("0")
     reports = AIReport.objects.filter(created_at__gte=start).aggregate(s=Sum("cost_usd"))["s"] or Decimal("0")
-    return checks + reports
+    calls = AICall.objects.filter(created_at__gte=start).aggregate(s=Sum("cost_usd"))["s"] or Decimal("0")
+    return checks + reports + calls

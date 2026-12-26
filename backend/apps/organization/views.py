@@ -335,6 +335,7 @@ class TelegramGroupViewSet(AuditedModelViewSet):
                 raise WorkflowError("Bot bu guruhdan chiqarilgan. Uni guruhga qayta qo'shing.")
             group.direction, group.mahalla, group.organization = direction, mahalla, organization
             group.status = TelegramGroup.Status.ACTIVE
+            group.monitoring = data.get("monitoring", group.monitoring)
             group.save()
         self._log("kabinetga biriktirildi", group)
         return Response(TelegramGroupSerializer(group).data)

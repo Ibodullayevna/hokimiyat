@@ -2,6 +2,8 @@
 
 import os
 
+from django.conf import settings
+
 from .base import Provider, ProviderInfo, ProviderNotReady
 
 PROVIDERS: dict[str, ProviderInfo] = {
@@ -20,7 +22,14 @@ PROVIDERS: dict[str, ProviderInfo] = {
         "claude-haiku-5-5",
         ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6"],
     ),
+    # The "key" of an own server is its address; the model is always ONPREM_AI_MODEL.
+    "onprem": ProviderInfo("onprem", "Ichki server (on-premise)", "ONPREM_AI_BASE_URL", ""),
 }
+
+
+def is_external(code: str) -> bool:
+    """Do files sent to this provider leave the organization's network?"""
+    return code != "onprem"
 
 
 def api_key(code: str) -> str:
@@ -30,6 +39,8 @@ def api_key(code: str) -> str:
 
 def provider_of(model: str) -> str | None:
     """Provider that serves ``model`` (for the second-opinion model)."""
+    if model and model == settings.ONPREM_AI_MODEL:
+        return "onprem"
     prefixes = {"gpt-": "openai", "claude-": "anthropic", "gemini-": "gemini"}
     return next((code for prefix, code in prefixes.items() if model.startswith(prefix)), None)
 
@@ -49,6 +60,10 @@ def get_provider(code: str) -> Provider:
         from .gemini_provider import GeminiProvider
 
         return GeminiProvider(key)
+    if code == "onprem":
+        from .onprem_provider import OnPremProvider
+
+        return OnPremProvider(key)
     from .anthropic_provider import AnthropicProvider
 
     return AnthropicProvider(key)
